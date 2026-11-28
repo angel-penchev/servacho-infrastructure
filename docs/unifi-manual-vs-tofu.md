@@ -828,7 +828,7 @@ Re-checked against v0.65.0 on 2026-11-02: every upstream entry is closed. The re
 
 ## 15. What is still not in code at provider 0.65.0
 
-Every `FIXME` and `TODO` marker in `tofu/` on 2026-11-21, one row each, from `git grep -n -E 'FIXME|TODO' -- tofu`: 62 markers. Line numbers are those of that tree, so re-run the grep after editing a file. Paths are under `tofu/unifi/` except `tofu/providers.tf`. The grep also matches four lines that are not markers: `tofu/unifi/README.md:38` and `:40` define the two `FIXME` kinds, and `vpn.tf:2` and `vpn.tf:35` point at markers below them.
+Every `FIXME` and `TODO` marker in `tofu/` on 2026-11-22, one row each, from `git grep -n -E 'FIXME|TODO' -- tofu`: 62 markers. Line numbers are those of that tree, so re-run the grep after editing a file. Paths are under `tofu/unifi/` except `tofu/providers.tf`. The grep also matches four lines that are not markers: `tofu/unifi/README.md:38` and `:40` define the two `FIXME` kinds, and `vpn.tf:2` and `vpn.tf:35` point at markers below them.
 
 Why a marker stays:
 
@@ -869,7 +869,7 @@ The Global Switch Settings the provider covers and the Gateway mDNS Proxy are ma
 | `device_usw_pro_max_24_poe.tf:109` | `link_debounce_auto = true` on ports 9-11 | **Blocked upstream**, as `device_usw_aggregation.tf:53` | As `device_usw_aggregation.tf:53` |
 | `device_usw_pro_max_24_poe.tf:110` | `multicast_router_mode = "NONE"` on ports 9-11 | **Blocked upstream**, as `device_usw_aggregation.tf:53` | As `device_usw_aggregation.tf:53` |
 | `device_usw_pro_max_24_poe.tf:111` | `sd_wan_underlay_port = false` on ports 9-11 | **Blocked upstream**, as `device_usw_aggregation.tf:53` | As `device_usw_aggregation.tf:53` |
-| `firewall.tf:40` | Policy order: 10000 and 10001 in the Internal → IoT pair | **Blocked upstream:** `index` is computed only, and there is no reorder call (upstream #348) | A reorder call upstream |
+| `firewall.tf:41` | Policy order: 10000 and 10001 in the Internal → IoT pair | **Blocked upstream:** `index` is computed only, and there is no reorder call (upstream #348) | A reorder call upstream |
 | `networks.tf:15` | `dhcp_guarding` Read is sticky: a network imported unguarded never reads its guarding back | **Blocked upstream:** Read fills the block only on an import with guarding on, or when state already has it | A Read that fills it whenever guarding is on. Meanwhile a `state rm` and re-import adopt the block with no write (`unifi-import-plan.md`); an apply would rewrite the four guard keys instead |
 | `networks.tf:33` | Default (Untagged) has DHCP off, and `dhcp_server` is not declared | **Deliberately unmanaged:** Read fills `dhcp_server` only on an import with DHCP on, so declaring `enabled = false` costs one write of every `dhcp_server` key but `boot` | A Read that fills `dhcp_server` while DHCP is off, or accepting that one write |
 | `port_forwards.tf:66` | `ignore_changes = [wan.interface]` on `broadcast_srt`: live has `pfwd_interface` `all`, as the UI saves "All WANs" (§8) | **Blocked upstream:** `wan.interface` accepts only `wan`, `wan2` or `both`, and an undeclared interface plans a change to null | The provider accepting `all` for `wan.interface`; then declare it and remove the ignore |
