@@ -37,3 +37,103 @@ resource "unifi_port_forward" "os_tues_ssh" {
     port = "22"
   }
 }
+
+# qoax-broadcast-srt, Qoax's SRT relay, public as srt.qo.ax
+# (docs/qoax-broadcast.md in qoax-community/qoax-infrastructure). Qoax sets
+# the VM's address in that repository, so a move there must change forward.ip
+# here too. SRT uses UDP alone. The forward is on both WANs, as the
+# intercom's is. After a failover to WAN2 the record follows, and encoders
+# still reach the relay. No source limit, because encoders publish from
+# mobile networks and venues whose addresses nobody knows in advance.
+resource "unifi_port_forward" "broadcast_srt" {
+  name     = "qoax-broadcast SRT"
+  protocol = "udp"
+
+  wan = {
+    port = "8890"
+  }
+
+  forward = {
+    ip   = "192.168.12.23"
+    port = "8890"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): the controller stores this rule with pfwd_interface "all" and
+  #   one destination_ips entry per WAN, because that is how the UI saves "All
+  #   WANs". wan.interface accepts only wan, wan2 or both, so the code cannot
+  #   declare "all", and an undeclared interface plans a change to null. The
+  #   ignore keeps the controller's value. When the provider accepts "all",
+  #   declare it and remove the ignore.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}
+
+# One SRT port per camera feed on qoax-broadcast-srt, for encoders that cannot
+# send an SRT stream ID, such as the Sony FX30. The relay finds the feed by the
+# port: 889N is camN (cam1 to cam6). Qoax's relay
+# (qoax-community/qoax-infrastructure) sets the ports, so a change to the
+# range there must change it here too. Open from all addresses, as
+# broadcast_srt.
+resource "unifi_port_forward" "broadcast_srt_cameras" {
+  name     = "qoax-broadcast SRT cameras"
+  protocol = "udp"
+
+  wan = {
+    port = "8891-8896"
+  }
+
+  forward = {
+    ip   = "192.168.12.23"
+    port = "8891-8896"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): as broadcast_srt, the UI saved this rule with pfwd_interface
+  #   "all", which wan.interface cannot declare.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}
+
+# Tally for Unity Intercom Server on mac4o-mini (docs/unity-intercom.md). The
+# server listens for TSL 3.1 on TCP 20110, its Tally Port, and shows each
+# camera's tally on the client of the operator who has that Tally ID. A
+# converter at the venue reads the video mixer and connects out to
+# intercom.qo.ax:20110, so the venue needs no forward of its own. TSL 3.1 has
+# no authentication: anyone who reaches the port can light a client's tally.
+# No source limit all the same, because venue addresses are not known in
+# advance, as for broadcast_srt.
+resource "unifi_port_forward" "unity_intercom_tally" {
+  name     = "Unity Intercom TSL tally"
+  protocol = "tcp"
+
+  wan = {
+    port = "20110"
+  }
+
+  forward = {
+    ip   = unifi_client.mac4o_mini.fixed_ip
+    port = "20110"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): as broadcast_srt, the UI saved this rule with pfwd_interface
+  #   "all", which wan.interface cannot declare.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}

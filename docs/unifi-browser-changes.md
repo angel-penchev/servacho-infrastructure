@@ -8,6 +8,66 @@ Changes were made through the user's authenticated Chrome session against the co
 
 ---
 
+## Session 2026-11-22: UDP 8890 from the intercom Mac to the SRT relay
+
+Made in the UniFi web UI (Settings → Policy Engine → Policy Table → Create New Policy → Firewall) from the user's Chrome session, and read back over `GET /proxy/network/v2/api/site/default/firewall-policies`. The controller runs Network 11.0.104, which gives firewall zones and policies UUIDs instead of `_id`s (#118).
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Firewall policy `072edf7f-1914-42e8-8d35-57ea543bbdf7` (`Allow Intercom to SRT relay`) | whole object | none existed | `ALLOW`, `udp`, `IPV4`, `create_allow_respond true`, `logging false`, `connection_state_type ALL`, index 10000 in Dmz → Dmz; source Dmz (`d8c27cf6-…`), `IP` `192.168.4.24`, any port; destination Dmz, `IP` `192.168.12.23`, port `8890` (`SPECIFIC`) |
+
+It lets Unity Intercom Server on `mac4o-mini` read the SRT relay's feed `vmix1` as a home reader, for program audio (`docs/unity-intercom.md`). Dmz's predefined policies block traffic between its own networks. The UI's "Flows Logging" was left on, its default; the provider has no attribute for it.
+
+**Code.** `firewall.tf` declares `unifi_firewall_policy.allow_intercom_to_srt_relay` with the same fields, and `tofu/imports_unifi.tf` adopts it by its id. The expected plan, once #118 is applied, is 1 to import and no change.
+
+---
+
+## Session 2026-11-21: TCP 20110 forwarded to Unity Intercom's tally
+
+Made in the UniFi web UI (Settings → Policy Engine → Create New Policy → Port Forwarding) from the user's Chrome session, and read back over `GET /proxy/network/api/s/default/rest/portforward`.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Port forward `6b020c3bb09f1dba7f8c0ed8` (`Unity Intercom TSL tally`) | whole object | none existed | `proto tcp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 20110`, `fwd 192.168.4.24`, `fwd_port 20110`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+It sends TSL 3.1 tally from the venue to Unity Intercom Server on `mac4o-mini`, which listens on its Tally Port, TCP 20110 (`docs/unity-intercom.md`). A converter at the venue connects out to `intercom.qo.ax:20110`, so the venue's network needs no forward. The policy table shows the UI's own "Allow Port Forward" policy for it: External to DMZ, TCP, to `192.168.4.24`.
+
+**Code.** `port_forwards.tf` declares `unifi_port_forward.unity_intercom_tally` in the same shape as `broadcast_srt_cameras`, with the forward IP from `unifi_client.mac4o_mini.fixed_ip` as `unity_intercom`. `tofu/imports_unifi.tf` adopts it by `_id`. The expected plan is 1 to import and no change.
+
+---
+
+## Session 2026-11-20: UDP 8891-8896 forwarded to qoax-broadcast-srt
+
+Made in the UniFi web UI (Settings → Policy Engine → Create New Policy → Port Forwarding) from the user's Chrome session, and read back over `GET /proxy/network/api/s/default/rest/portforward`.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Port forward `6affbfdcb09f1dba7f88a69e` (`qoax-broadcast SRT cameras`) | whole object | none existed | `proto udp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 8891-8896`, `fwd 192.168.12.23`, `fwd_port 8891-8896`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+The Sony FX30 cannot send an SRT stream ID. Creators' App has no field for it, and the camera drops a `?streamid=` query from the URL: the relay logged `invalid path name: cannot be empty ()` for each attempt. So the relay gets one port per camera feed, and the port selects the feed: 889N is `camN`, from `cam1` on 8891 to `cam6` on 8896. Qoax's relay sets these ports in qoax-community/qoax-infrastructure.
+
+**Code.** `port_forwards.tf` declares `unifi_port_forward.broadcast_srt_cameras` in the same shape as `broadcast_srt`. `tofu/imports_unifi.tf` adopts it by `_id`. The expected plan is 1 to import and no change.
+
+---
+
+## Session 2026-11-19: UDP 8890 forwarded to qoax-broadcast-srt
+
+Made in the UniFi web UI (Settings → Policy Engine → Create New Policy → Port Forwarding) from the user's Chrome session, and read back over `GET /proxy/network/api/s/default/rest/portforward`.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Port forward `6afeb74bb09f1dba7f87d586` (`qoax-broadcast SRT`) | whole object | none existed | `proto udp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 8890`, `fwd 192.168.12.23`, `fwd_port 8890`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+It sends SRT from the internet to Qoax's relay, `qoax-broadcast-srt` on Qoax Public Servers (VLAN 12, in Dmz). The forward starts in the UI because, since provider 0.62.0, the apply creates a forward without `enabled = true` as disabled (`docs/unifi-manual-vs-tofu.md` §8).
+
+**The UI's format.** "All WANs" saved `pfwd_interface all` and one `destination_ips` entry per WAN. The intercom and os-tues forwards have `pfwd_interface both` and `destination_ip any`. Provider 0.65.0 cannot declare `all` (`docs/unifi-manual-vs-tofu.md` §8 and §15).
+
+**Firewall.** The policy table also shows the UI's own "Allow Port Forward" policy for it: External to DMZ, UDP, to `192.168.12.23`. The other two forwards have the same kind of policy.
+
+**Code.** `port_forwards.tf` declares `unifi_port_forward.broadcast_srt` with the two `destination_ips` entries, and keeps `wan.interface` under `ignore_changes`. `tofu/imports_unifi.tf` adopts it by `_id`. The expected plan is 1 to import and no change.
+
+---
+
 ## Session 2026-11-17 — the Aggregation uplinks through the Pro Max
 
 The user plans a GPON SFP stick in a UDM SFP+ port, in place of the Vivacom ONT on WAN1. Both UDM SFP+ ports carried switch uplinks: port 10 to the Pro Max and port 11 to the Aggregation. The Aggregation now uplinks to the Pro Max instead, which frees UDM port 11.
