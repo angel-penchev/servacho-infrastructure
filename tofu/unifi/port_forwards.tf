@@ -137,3 +137,33 @@ resource "unifi_port_forward" "unity_intercom_tally" {
     ignore_changes = [wan.interface]
   }
 }
+
+# The ingress VM, which sends 80 and 443 to each tenant by name
+# (docs/ingress.md). TCP, which is all HAProxy routes. On all WANs, so that a
+# tenant whose records follow the active line keeps working after a failover.
+# No source limit: tenants that are not behind Cloudflare take visitors from
+# any address.
+resource "unifi_port_forward" "ingress" {
+  name     = "ingress"
+  protocol = "tcp"
+
+  wan = {
+    port = "80,443"
+  }
+
+  forward = {
+    ip   = unifi_client.ingress.fixed_ip
+    port = "80,443"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): as broadcast_srt, the controller stores this rule with
+  #   pfwd_interface "all", which wan.interface cannot declare.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}

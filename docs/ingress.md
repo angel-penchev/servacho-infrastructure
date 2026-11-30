@@ -20,11 +20,11 @@ adding one is a pull request.
 | The tenants | `nixos/hosts/ingress/tenants.json` | a pull request ([Adding a tenant](#adding-a-tenant)) |
 | Cloudflare's IPv4 ranges, whose addresses may hold more connections ([limits](#how-it-routes)) | `nixos/hosts/ingress/cloudflare-ipv4.txt`, kept by hand from <https://www.cloudflare.com/ips-v4> | a pull request |
 | One `Dmz → Internal` policy per tenant, from the VM to its servers' addresses and ports | `unifi_firewall_policy.ingress`, `tofu/unifi/ingress.tf`, from the same file | tofu |
-| The reservation of `192.168.4.16` | not yet ([The reservation](#the-reservation)) | the UI, then tofu |
-| TCP 80 and 443 on both WANs → `192.168.4.16` | not yet ([The forward](#the-forward)) | the UI, then tofu |
+| The reservation of `192.168.4.16` | `unifi_client.ingress`, `tofu/unifi/clients.tf` ([The reservation](#the-reservation)) | the controller first, then tofu |
+| TCP 80 and 443 on all WANs → `192.168.4.16` | `unifi_port_forward.ingress`, `tofu/unifi/port_forwards.tf` ([The forward](#the-forward)) | the controller first, then tofu |
 
-Nothing has served the home's 80 and 443 since `192.168.5.58` was shut down
-(below). The first tenant is Qoax's `qoax-broadcast`, its host for event
+The forward sends the home's 80 and 443 to the VM. Before it, nothing served
+them from the time `192.168.5.58` was shut down (below). The first tenant is Qoax's `qoax-broadcast`, its host for event
 services on `192.168.10.23`. It serves Ontime at `ontime.qo.ax`, behind
 Cloudflare's proxy.
 
@@ -281,10 +281,65 @@ as ordinary traffic makes it in time. The exporter's counts stay complete. A
 log shipper, such as the monitoring VM of #68, has to read the `haproxy`
 namespace: the system's journal doesn't have these lines.
 
+## The reservation and the forward
+
+Both were made on the controller first, then mirrored and imported. A
+forward created from code without `enabled = true` comes up disabled (from
+provider 0.62.0 on), so never create one from code. To make them again, for
+example after a reset of the controller, do the same steps.
+
+### The reservation
+
+Public Servers' DHCP hands out `.6`–`.254`, and `.16` is in that range. The
+reservation keeps DHCP from handing the address to another machine.
+
+1. Read the VM's MAC: Proxmox → VM 4016 → Hardware → Network Device, or
+   `ip -br link` on the VM. It is `bc:24:11:d4:25:0c`.
+2. On the controller, set the client's name to `ingress` and its fixed IP to
+   the address in `nixos/hosts/ingress/vm.json`. Set nothing else, as for the
+   planes. Read it back. Log it in
+   [unifi-browser-changes.md](unifi-browser-changes.md).
+3. `unifi_client.ingress` in `tofu/unifi/clients.tf` mirrors it, with the
+   address from `local.ingress_vm`. An `import` block in
+   `tofu/imports_unifi.tf` adopts it by MAC.
+
+### The forward
+
+1. On the controller, create a port forward:
+   - name `ingress`;
+   - protocol TCP: HAProxy routes no UDP, and Cloudflare reaches an origin
+     over TCP;
+   - all WANs, so a tenant whose records follow the active line keeps
+     working after a failover (#70);
+   - from any source, ports `80,443`, to `192.168.4.16`, ports `80,443`.
+2. Read it back, `GET /proxy/network/api/s/default/rest/portforward`, and
+   note its `_id`. Log it in
+   [unifi-browser-changes.md](unifi-browser-changes.md).
+3. `unifi_port_forward.ingress` in `tofu/unifi/port_forwards.tf` mirrors it,
+   and an `import` block in `tofu/imports_unifi.tf` adopts it by its `_id`.
+   The controller saves "All WANs" as `pfwd_interface` `all`, with one
+   `destination_ips` entry per WAN. The provider cannot declare `all`, so the
+   resource declares the two entries and keeps `wan.interface` under
+   `ignore_changes`, as the SRT forwards do
+   (`docs/unifi-manual-vs-tofu.md` §8).
+
+The controller adds its own policy for the forward, "Allow Port Forward
+ingress", External → Dmz, TCP 80 and 443 to the VM. It is predefined, so the
+code does not declare it.
+
+Check from outside the home, for example from a phone on mobile data:
+
+- a tenant's name on 443 reaches its server;
+- an unknown name, or the bare address, is closed;
+- port 80 answers a known name, and gives a 404 for an unknown one;
+- HAProxy's log shows the phone's address, not the gateway's.
+
+A test from the VPN does not work: the VM's firewall drops a private source
+other than the gateway.
+
 ## Still to do by hand
 
-The apply that merges this creates and installs the VM. The steps below need
-the controller or the Proxmox host, so they are not code yet.
+The steps below need the controller or the Proxmox host.
 
 ### What 192.168.5.58 was
 
@@ -310,103 +365,6 @@ yet. Before the controller's factory reset the same ports went to
    while it is off. Any that should come back becomes a tenant.
 4. If it is a guest, its memory.
 
-### The reservation
-
-Public Servers' DHCP hands out `.6`–`.254`, and `.16` is in that range. Once
-the VM exists, reserve its address with its MAC, as the planes' addresses
-are:
-
-1. Read the VM's MAC: Proxmox → VM 4016 → Hardware → Network Device, or
-   `qm config 4016 | grep net0` on Servacho-Gosho.
-2. In the UniFi UI, set the client's name to `ingress` and its fixed IP to
-   `192.168.4.16`, the address in `nixos/hosts/ingress/vm.json`, then read
-   it back. Log it in [unifi-browser-changes.md](unifi-browser-changes.md).
-3. Mirror it in `tofu/unifi/clients.tf`, taking the address from `vm.json`
-   as `tofu/unifi/ingress.tf` reads it, and adopt it with an `import` block
-   in `tofu/imports_unifi.tf`, as for the Mac mini:
-
-   ```hcl
-   # The ingress VM, VM 4016 (docs/ingress.md). Its address is static in the
-   # host configuration, from nixos/hosts/ingress/vm.json (local.ingress_vm,
-   # ingress.tf); the reservation keeps DHCP from handing it to anything
-   # else.
-   resource "unifi_client" "ingress" {
-     mac            = "<mac>"
-     name           = "ingress"
-     fixed_ip       = local.ingress_vm.address
-     allow_existing = true
-   }
-   ```
-
-   ```hcl
-   import {
-     id = "<mac>"
-     to = module.unifi.unifi_client.ingress
-   }
-   ```
-
-The plan imports one client and changes nothing. Remove the `import` block in
-a later change.
-
-### The forward
-
-The VM takes the internet's 80 and 443 as soon as it answers; nothing has to
-keep working through `192.168.5.58`. Make the forward in the UI and import it.
-Never create it from code: from provider 0.62.0 on, a forward created without
-`enabled = true` comes up disabled.
-
-1. In the UniFi UI, Settings → Policy Engine → NAT, create a port forward:
-   - name `ingress`;
-   - protocol TCP: HAProxy routes no UDP, and Cloudflare reaches an origin
-     over TCP;
-   - both WANs, so a tenant whose records follow the active line keeps
-     working after a failover (#70);
-   - from any source, ports `80,443`, to `192.168.4.16`, ports `80,443`.
-2. Read it back, `GET /proxy/network/api/s/default/rest/portforward`, and
-   note its `_id`. Log it in
-   [unifi-browser-changes.md](unifi-browser-changes.md).
-3. Mirror it in `tofu/unifi/port_forwards.tf`, and adopt it by its `_id`
-   with an `import` block in `tofu/imports_unifi.tf`:
-
-   ```hcl
-   # The ingress VM, which sends 80 and 443 to each tenant by name
-   # (docs/ingress.md). TCP, which is all HAProxy routes; on both WANs, so
-   # that a tenant whose records follow the active line keeps working after
-   # a failover.
-   resource "unifi_port_forward" "ingress" {
-     name     = "ingress"
-     protocol = "tcp"
-
-     wan = {
-       interface  = "both"
-       ip_address = "any"
-       port       = "80,443"
-     }
-
-     forward = {
-       ip   = unifi_client.ingress.fixed_ip
-       port = "80,443"
-     }
-   }
-   ```
-
-   ```hcl
-   import {
-     id = "<_id>"
-     to = module.unifi.unifi_port_forward.ingress
-   }
-   ```
-
-   The plan imports one forward and changes nothing. Remove the `import`
-   block in a later change.
-4. Check from outside the home, for example from a phone on mobile data:
-   - a tenant's name on 443 reaches its server;
-   - an unknown name, or the bare address, is closed;
-   - port 80 answers a known name, and gives a 404 for an unknown one;
-   - HAProxy's log shows the phone's address, not the gateway's.
-
-   Until the first tenant, only the last three apply.
-
 ### Removing the machine at 192.168.5.58
 
 In a pull request of its own that updates this file:
@@ -418,17 +376,14 @@ In a pull request of its own that updates this file:
 
 ## Known gaps
 
-- **`.16` is inside Public Servers' DHCP range** until
-  [the reservation](#the-reservation) exists. Until then, dnsmasq's ping
-  check is what keeps it from handing the address out.
 - **One VM on one host.** It fails with the host, as everything else here
   does.
 - **Moving the VM is more than an edit of `vm.json`.** A pull request that
   changes only `address` fails its apply.
   `module.ingress.module.deploy.null_resource.nixos-rebuild` looks for the
   VM at the new address, where nothing answers yet, and gives up after 11
-  tries. The same apply moves the tenants' policies, and once they are
-  code, the reservation and the forward, to that empty address. Change
+  tries. The same apply moves the tenants' policies, the reservation and
+  the forward to that empty address. Change
   `vm_id` in `tofu/ingress.tf` with it, as the VM id rule says, so that the
   apply replaces the VM and installs it at the new address. The VM keeps
   no state. Every tenant is down until the install ends, and the
