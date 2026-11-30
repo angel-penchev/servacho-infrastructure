@@ -31,6 +31,10 @@ terraform {
       source  = "hashicorp/tls"
       version = "~> 4.1"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.26.0"
+    }
   }
 }
 
@@ -51,6 +55,16 @@ provider "proxmox" {
   endpoint  = "https://192.168.5.10:8006/"
   api_token = data.vault_kv_secret_v2.proxmox_credentials.data["api_token"]
   insecure  = true
+}
+
+# DNS Edit on penchev.dev in Angel.penchev.tsb@gmail.com's Account (docs/dns.md).
+data "vault_kv_secret_v2" "cloudflare" {
+  mount = "secret"
+  name  = "cloudflare"
+}
+
+provider "cloudflare" {
+  api_token = data.vault_kv_secret_v2.cloudflare.data["api_token"]
 }
 
 data "vault_kv_secret_v2" "unifi_credentials" {

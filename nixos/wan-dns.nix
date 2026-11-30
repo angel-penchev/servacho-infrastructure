@@ -1,15 +1,16 @@
 # Keeps the DNS records that point at the home on the home's active WAN, so
 # they follow the gateway onto WAN2 when WAN1 fails, and back
-# (docs/wan-dns.md). The plane's own traffic leaves through that same WAN, so
+# (docs/wan-dns.md). A plane's own traffic leaves through that same WAN, so
 # its public address is the one the records need.
 #
-# Which records is qoax-infrastructure's to say, not this file's: every A
-# record, in the zones it lists in this plane's OpenBao, whose comment carries
-# the marker (its docs/dns.md). Every minute: read the Cloudflare token and
-# the zones from OpenBao, ask Cloudflare which address we come from, and
-# PATCH the address of each marked record that differs. A PATCH keeps a
-# record's TTL and comment; a PUT, as cloudflare-dyndns sends, would reset
-# both.
+# Each plane that imports this file updates the zones of one Cloudflare
+# account: the Qoax plane qoax-infrastructure's, the root plane this
+# repository's (tofu/dns/). Which records is that repository's to say: every A
+# record, in the zones it lists in the plane's OpenBao, whose comment carries
+# the marker. Every minute: read the Cloudflare token and the zones from
+# OpenBao, ask Cloudflare which address we come from, and PATCH the address of
+# each marked record that differs. A PATCH keeps a record's TTL and comment; a
+# PUT, as cloudflare-dyndns sends, would reset both.
 #
 # OpenBao is reached with a periodic token of the wan-dns policy, placed by
 # hand in tokenFile (root, 0400) and renewed every run. Until it is there the

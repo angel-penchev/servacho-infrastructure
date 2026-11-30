@@ -2,17 +2,24 @@
 
 The home has two internet lines: WAN1 (`46.10.181.183`), the primary, and
 WAN2 (`87.126.144.74`), used only while WAN1 is down. A DNS record that points
-at the home has to follow whichever one is active. `wan-dns` does that, on
-Qoax's management plane (`192.168.10.15`), where the zones are
-managed (qoax-infrastructure, its `docs/dns.md`).
+at the home has to follow whichever one is active. `wan-dns` does that. It runs
+on two planes, and each one updates the zones of one Cloudflare account:
+
+- Qoax's management plane (`192.168.10.15`): the Quackstack account's zones,
+  which qoax-infrastructure manages (its `docs/dns.md`).
+- The root plane (`192.168.5.15`): `penchev.dev`, which this repository
+  manages ([dns.md](dns.md)).
+
+The table and the steps below describe one plane. Each plane has its own
+OpenBao, token, zones and policy.
 
 | Piece | Where |
 |---|---|
-| The job, every minute | `nixos/hosts/qoax-community-management-plane/wan-dns.nix`, in this repository |
-| Which records: every A record whose comment carries `[follows-wan]` | qoax-infrastructure's `tofu/dns/follows_wan.tf`, which writes the marker and ignores the records' address |
-| The zones to search | The plane's OpenBao, `secret/cloudflare-zones`, written by qoax-infrastructure's apply |
-| The Cloudflare token | The plane's OpenBao, `secret/cloudflare`: the one qoax-infrastructure's OpenTofu uses, DNS Edit on the account's zones |
-| What `wan-dns` may read | The OpenBao policy `wan-dns` (qoax-infrastructure's `tofu/dns_module.tf`): those two secrets and nothing else |
+| The job, every minute | `nixos/wan-dns.nix`, in this repository, imported by both planes |
+| Which records: every A record whose comment carries `[follows-wan]` | `tofu/dns/follows_wan.tf` of the repository that manages the zone: qoax-infrastructure's, or this one's. It writes the marker and ignores the records' address |
+| The zones to search | The plane's OpenBao, `secret/cloudflare-zones`, written by that repository's apply |
+| The Cloudflare token | The plane's OpenBao, `secret/cloudflare`: the one that repository's OpenTofu uses, DNS Edit on its zones |
+| What `wan-dns` may read | The OpenBao policy `wan-dns` (that repository's `tofu/dns_module.tf`): those two secrets and nothing else |
 
 ## What a run does
 
@@ -38,11 +45,12 @@ nothing to do logs nothing.
 ## The OpenBao token
 
 `wan-dns` reads OpenBao with a periodic token of the `wan-dns` policy, placed
-by hand once, after qoax-infrastructure's apply has made the policy. Every run
-renews it, so it lives as long as the job keeps running; a plane down for
-longer than the period (30 days) needs a new one. Log in to the plane's
-OpenBao with the root token kept in the root OpenBao at
-`secret/management-planes/qoax-community`:
+by hand once, after the apply has made the policy. Every run renews it, so it
+lives as long as the job keeps running; a plane down for longer than the
+period (30 days) needs a new one. Log in to the plane's OpenBao with its root
+token. For Qoax's plane, that token is in the root OpenBao at
+`secret/management-planes/qoax-community`. On the root plane, use
+`ssh servacho-managment-plane@192.168.5.15` and `sudo -i` in place of `ssh root@192.168.10.15`.
 
 ```bash
 ssh root@192.168.10.15
@@ -58,6 +66,8 @@ Until the file is there, the unit is skipped, not failed.
 
 ## Known gaps
 
-- **The plane.** While Qoax's management plane is down, or its
-  OpenBao sealed, the records keep whichever address they last had.
+- **The plane.** While a plane is down, or its OpenBao is sealed, the
+  records of the zones it updates keep the address they last had. The root
+  plane updates `penchev.dev`, and Qoax's plane the Quackstack account's
+  zones.
 - **IPv4 only.** Only A records follow; nothing points at the home over IPv6.
