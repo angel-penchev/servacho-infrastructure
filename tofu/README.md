@@ -12,7 +12,7 @@ What the root management plane applies. The state is local to the plane
 | `os_tues.tf` | The operating systems class's machine: its VM and its NixOS; the students' accounts are the `os-tues students` workflow's ([docs/os-tues.md](../docs/os-tues.md)) |
 | `ingress.tf` | The ingress VM and its NixOS, which route the internet's 80 and 443 to each tenant by name; the gateway's policies for its tenants are in `unifi/ingress.tf` ([docs/ingress.md](../docs/ingress.md)) |
 | `unifi_module.tf`, `unifi/` | The UniFi controller ([unifi/README.md](unifi/README.md)) |
-| `dns_module.tf`, `dns/` | The `penchev.dev` zone on Cloudflare, and what `wan-dns` on the root plane reads ([docs/dns.md](../docs/dns.md)) |
+| `dns_module.tf`, `dns/` | The `penchev.dev` zone on Cloudflare through infrastructure-reusables' `cloudflare-dns`, and what `wan-dns` on the root plane reads ([docs/dns.md](../docs/dns.md)) |
 | `imports_dns.tf` | One-time import of the `penchev.dev` records. Delete it after the apply that imports them |
 
 `organisation/` is instantiated once per organisation, so its resources are

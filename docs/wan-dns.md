@@ -15,11 +15,11 @@ OpenBao, token, zones and policy.
 
 | Piece | Where |
 |---|---|
-| The job, every minute | `nixos/wan-dns.nix`, in this repository, imported by both planes |
-| Which records: every A record whose comment carries `[follows-wan]` | `tofu/dns/follows_wan.tf` of the repository that manages the zone: qoax-infrastructure's, or this one's. It writes the marker and ignores the records' address |
-| The zones to search | The plane's OpenBao, `secret/cloudflare-zones`, written by that repository's apply |
+| The job, every minute | infrastructure-reusables' `nixosModules.wan-dns`. Both planes set `servacho.wanDns.enable` (`nixos/hosts/*/configuration.nix`) |
+| Which records: every A record whose comment carries `[follows-wan]` | `tofu/dns/follows_wan.tf` of the repository that manages the zone: qoax-infrastructure's, or this one's. infrastructure-reusables' `tofu/modules/cloudflare-dns` writes the marker and ignores the records' address |
+| The zones to search | The plane's OpenBao, `secret/cloudflare-zones`, which `cloudflare-dns` writes |
 | The Cloudflare token | The plane's OpenBao, `secret/cloudflare`: the one that repository's OpenTofu uses, DNS Edit on its zones |
-| What `wan-dns` may read | The OpenBao policy `wan-dns` (that repository's `tofu/dns_module.tf`): those two secrets and nothing else |
+| What `wan-dns` may read | The OpenBao policy `wan-dns`, which `cloudflare-dns` writes: those two secrets and nothing else |
 
 ## What a run does
 

@@ -6,7 +6,7 @@
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
-      url = "github:angel-penchev/infrastructure-reusables/v0.10.0";
+      url = "github:angel-penchev/infrastructure-reusables/v0.12.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -33,6 +33,7 @@
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
             reusables.nixosModules.proxmox-guest
+            reusables.nixosModules.wan-dns
             host
           ];
         };
@@ -92,6 +93,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
+            reusables.nixosModules.wan-dns
             ./hosts/servacho-managment-plane/configuration.nix
             managementPlaneHardware
           ];

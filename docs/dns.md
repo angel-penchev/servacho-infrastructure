@@ -2,18 +2,19 @@
 
 `penchev.dev` is a zone on Cloudflare, in "Angel.penchev.tsb@gmail.com's
 Account". Every record in it is managed here, in one module: `tofu/dns/`,
-called from `tofu/dns_module.tf`. Change records in its files, not in the
+called from `tofu/dns_module.tf`. It passes the records to
+infrastructure-reusables' `tofu/modules/cloudflare-dns`, which makes them. Change records in its files, not in the
 dashboard. The next apply puts a changed record back, and a record added only
 in the dashboard stays unmanaged.
 
 The organisation's zones (`qo.ax` and the others) are in the Quackstack
-account and in qoax-infrastructure, its `docs/dns.md`. This module follows the
-same layout.
+account and in qoax-infrastructure, its `docs/dns.md`. They use the same
+reusable module.
 
 | What | Where |
 |---|---|
 | Registrar | Squarespace. Nameservers `plato.ns.cloudflare.com` and `tara.ns.cloudflare.com`. No DS records: DNSSEC is off |
-| Zone ID and the record resource | `tofu/dns/zones.tf`, `module.dns.cloudflare_dns_record.this`, keyed `<zone>/<record>` (`penchev.dev/www_a`) |
+| Zone ID and the module call | `tofu/dns/zones.tf`. The records are `module.dns.module.records.cloudflare_dns_record.this`, keyed `<zone>/<record>` (`penchev.dev/www_a`) |
 | The records | `tofu/dns/penchev_dev.tf` |
 | Records that point at the home | `tofu/dns/follows_wan.tf` (below) |
 
@@ -34,11 +35,11 @@ free plan allows 100 characters in a comment.
 ## Records that follow the WAN
 
 A record in `tofu/dns/follows_wan.tf` gets `[follows-wan]` at the end of its
-comment. OpenTofu creates it on WAN1 and then ignores its address
+comment from the module. OpenTofu creates it on WAN1 and then ignores its address
 (`ignore_changes = [content]`). `wan-dns` on the root plane moves the address
 to the active WAN ([wan-dns.md](wan-dns.md)). It reads the zones from the root
-OpenBao at `secret/cloudflare-zones`, which the apply writes, and the token at
-`secret/cloudflare`.
+OpenBao at `secret/cloudflare-zones` and the token at `secret/cloudflare`. The
+module writes the zones and the `wan-dns` policy.
 
 The WireGuard server listens on WAN1 only. While WAN2 is active, `vpn` points
 at an address with no WireGuard server.
