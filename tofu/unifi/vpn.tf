@@ -66,8 +66,7 @@ resource "unifi_vpn_server" "openvpn" {
 # Key pair: private key in OpenBao secret/unifi/vpn/wireguard (public key
 # mmWQkf3mwfZGD0fEHOPuF/YJV6/iBz/358J/FOIEKSw=). The controller refuses to create a
 # WireGuard server without a private key, so live was created with this same key
-# -- keep the two in step. Peers, when they come, are
-# `unifi_wireguard_peer` resources here: name, interface_ip from .9.2 up, public_key.
+# -- keep the two in step. Each peer below is one device: interface_ip from .9.2 up.
 resource "unifi_vpn_server" "wireguard" {
   name    = "StKr WireGuard Server"
   enabled = true
@@ -82,4 +81,13 @@ resource "unifi_vpn_server" "wireguard" {
     port        = 51820
     private_key = var.wireguard_private_key
   }
+}
+
+# The private key stays on the device, so only the public key is here. A new key pair
+# means a new public_key here and a new config on the device.
+resource "unifi_wireguard_peer" "larpbook_pro" {
+  network_id   = unifi_vpn_server.wireguard.id
+  name         = "LarpBook Pro"
+  interface_ip = "192.168.9.2"
+  public_key   = "gVMZ6A0kGDFeL+lX+4FCX4lLAB9WEq7uSzsOzxNICF8="
 }
