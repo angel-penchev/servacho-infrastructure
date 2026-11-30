@@ -52,8 +52,8 @@ builds what it deploys.
 ## Updating infrastructure-reusables
 
 The tag is in `flake.nix`, in the `?ref=` of the OpenTofu modules in
-`tofu/organisations.tf`, `tofu/organisation/plane.tf`, `tofu/os_tues.tf` and
-`tofu/ingress.tf`, and in each `uses:` of its actions in
+`tofu/organisations.tf`, `tofu/organisation/plane.tf`, `tofu/os_tues.tf`,
+`tofu/ingress.tf` and `tofu/dns/zones.tf`, and in each `uses:` of its actions in
 `../.github/workflows/`. Change all of them to the new tag, then lock only
 that input:
 
