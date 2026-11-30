@@ -34,7 +34,7 @@ jobs:
       # moves one side of the infrastructure-reusables pin without the other
       # fails here.
       - name: infrastructure-reusables pins
-        run: scripts/check-reusables-pins.sh
+        uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.12.0
 
       - name: OpenTofu plan
         uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.12.0

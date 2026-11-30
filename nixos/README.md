@@ -16,7 +16,6 @@ repository, not here.
 | `hosts/ingress/` | The VM that routes the internet's 80 and 443 to each tenant by name, installed and deployed by `tofu/ingress.tf` at the address in `vm.json`: HAProxy built from `tenants.json`, which the flake's `ingress-haproxy` check validates (see [docs/ingress.md](../docs/ingress.md)) |
 | `images/installer.nix` | The installer ISO an organisation's plane boots from an empty disk, letting the root plane in with its deploy key |
 | `admin-sources.nix` | The networks administrators open SSH connections from, for a host's `servacho.ssh.sources` |
-| `deployed-by-root-plane.nix` | The check that a host the root plane deploys keeps `192.168.5.15` in its SSH sources |
 
 ## SSH sources
 
@@ -27,8 +26,9 @@ its deployer. `hosts/ingress/` has such a list. Every other host here sets
 `"any"`, so sshd is open to every source.
 
 The root plane deploys the other hosts over SSH from `192.168.5.15`.
-`flake.nix` adds `deployed-by-root-plane.nix` to each of them, and to each
-new host. It stops the evaluation when a list leaves that address out. The
+`flake.nix` sets `servacho.ssh.requiredSources = [ "192.168.5.15" ]` on each of
+them, and on each new host. infrastructure-reusables then stops the
+evaluation when a list leaves that address out. The
 root plane deploys itself over SSH to loopback, which a list never closes.
 The installer has no SSH source list.
 
@@ -64,6 +64,6 @@ nix flake update reusables --flake ./nixos
 A plain `nix flake update` also moves nixpkgs, which changes every host.
 After the update, `flake.lock` must differ only in `nodes.reusables`.
 
-`scripts/check-reusables-pins.sh` fails the plan while a pin and the lock
-differ. The pull request's plan shows which hosts the new version changes.
+infrastructure-reusables' `actions/check-pins` fails the plan while a pin and
+the lock differ. The pull request's plan shows which hosts the new version changes.
 It also shows a new installer ISO if the release changes it.
