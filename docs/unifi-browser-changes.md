@@ -8,6 +8,22 @@ Changes were made through the user's authenticated Chrome session against the co
 
 ---
 
+## Session 2026-11-30: the ingress VM's reservation and its 80/443 forward
+
+Made from the user's Chrome session through the controller's REST API, as a read-modify-write of the client and a create of the forward in the shape the UI gives "All WANs" (the `Unity Intercom TSL tally` forward). Both were read back over the same endpoints. Each write needs the `X-Csrf-Token` header, which UniFi OS sends as `x-updated-csrf-token` or `x-csrf-token` on a GET.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Client `eba03d20-b62a-40d6-af9d-895f7ac10595` (`bc:24:11:d4:25:0c`, hostname `nixos`, VM 4016) | `name` | unset | `ingress` |
+| same | `use_fixedip`, `fixed_ip` | `false`, unset | `true`, `192.168.4.16` |
+| Port forward `99999680-9b6c-4c07-a68b-2bd5c3f4fca1` (`ingress`) | whole object | none existed | `proto tcp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 80,443`, `fwd 192.168.4.16`, `fwd_port 80,443`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+The reservation sets no `network_id`, as the planes' reservations do: the controller takes the network from the address. The controller added its predefined policy "Allow Port Forward ingress" (External → Dmz, TCP 80,443 to `192.168.4.16`). Within a minute, Cloudflare's requests for `ontime.qo.ax` reached the tenant, and its Traefik got a Let's Encrypt certificate after a restart.
+
+**Code.** `clients.tf` declares `unifi_client.ingress`, and `port_forwards.tf` declares `unifi_port_forward.ingress` in the same shape as `unity_intercom_tally`. `tofu/imports_unifi.tf` adopts the client by MAC and the forward by `_id`. The expected plan is 2 to import and no change.
+
+---
+
 ## Session 2026-11-22: UDP 8890 from the intercom Mac to the SRT relay
 
 Made in the UniFi web UI (Settings → Policy Engine → Policy Table → Create New Policy → Firewall) from the user's Chrome session, and read back over `GET /proxy/network/v2/api/site/default/firewall-policies`. The controller runs Network 11.0.104, which gives firewall zones and policies UUIDs instead of `_id`s (#118).

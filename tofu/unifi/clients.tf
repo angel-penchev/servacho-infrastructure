@@ -36,6 +36,18 @@ resource "unifi_client" "sugaming_management_plane" {
   allow_existing = true
 }
 
+# The ingress VM, VM 4016 (docs/ingress.md). Its address is static in the
+# host configuration, from nixos/hosts/ingress/vm.json (local.ingress_vm,
+# ingress.tf). The address is inside Public Servers' DHCP range, so the
+# reservation keeps DHCP from handing it to anything else. The ingress
+# forward points at it.
+resource "unifi_client" "ingress" {
+  mac            = "bc:24:11:d4:25:0c"
+  name           = "ingress"
+  fixed_ip       = local.ingress_vm.address
+  allow_existing = true
+}
+
 # USW Pro Max port 12.
 resource "unifi_client" "jetkvm_servacho_gosho" {
   mac      = "30:52:53:0a:09:87"
