@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Unseal OpenBao
-        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.10.0
+        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.12.0
         with:
           unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
           vault_addr: ${{ env.VAULT_ADDR }}
@@ -34,9 +34,9 @@ jobs:
       # moves one side of the infrastructure-reusables pin without the other
       # fails here.
       - name: infrastructure-reusables pins
-        run: scripts/check-reusables-pins.sh
+        uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.12.0
 
       - name: OpenTofu plan
-        uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.10.0
+        uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.12.0
         with:
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}

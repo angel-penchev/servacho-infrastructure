@@ -11,18 +11,10 @@ in
   imports = [ ./haproxy.nix ];
 
   networking.hostName = "ingress";
-  networking.useDHCP = false;
-  systemd.network = {
-    enable = true;
-    networks."10-lan" = {
-      matchConfig.Type = "ether";
-      address = [ "${vm.address}/${toString vm.prefix_length}" ];
-      gateway = [ vm.gateway ];
-      dns = [
-        "1.1.1.1"
-        "1.0.0.1"
-      ];
-    };
+  servacho.network = {
+    inherit (vm) address gateway;
+    prefixLength = vm.prefix_length;
+    match.Type = "ether";
   };
 
   servacho.ssh.sources = sshSources;

@@ -6,7 +6,7 @@
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
-      url = "github:angel-penchev/infrastructure-reusables/v0.10.0";
+      url = "github:angel-penchev/infrastructure-reusables/v0.12.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -33,6 +33,7 @@
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
             reusables.nixosModules.proxmox-guest
+            reusables.nixosModules.wan-dns
             host
           ];
         };
@@ -67,9 +68,10 @@
             ];
           };
 
-      # The root plane deploys the hosts below over SSH, so each one takes
-      # ./deployed-by-root-plane.nix. A new host gets the check without an
-      # edit here. The check leaves out two hosts. The root plane deploys
+      # The root plane (192.168.5.15) deploys the hosts below over SSH, so
+      # each one must keep that address in servacho.ssh.sources:
+      # infrastructure-reusables checks servacho.ssh.requiredSources. A new
+      # host gets the check without an edit here. The check leaves out two hosts. The root plane deploys
       # itself over loopback, which no SSH source list closes. The installer
       # does not use base, so it has no servacho.ssh option.
       withDeployerCheck =
@@ -82,7 +84,7 @@
         then
           host
         else
-          host.extendModules { modules = [ ./deployed-by-root-plane.nix ]; };
+          host.extendModules { modules = [ { servacho.ssh.requiredSources = [ "192.168.5.15" ]; } ]; };
     in
     {
       nixosConfigurations = lib.mapAttrs withDeployerCheck {
@@ -92,6 +94,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
+            reusables.nixosModules.wan-dns
             ./hosts/servacho-managment-plane/configuration.nix
             managementPlaneHardware
           ];

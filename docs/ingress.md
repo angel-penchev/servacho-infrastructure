@@ -242,7 +242,7 @@ admits the other ports:
 | 22; 8405, HAProxy's Prometheus exporter at `/metrics` | The root plane (`192.168.5.15`), which deploys the VM, and the networks in `nixos/admin-sources.nix`: Main (`192.168.2.0/24`) and the Teleport, OpenVPN and WireGuard subnets (`192.168.7.0/24` to `192.168.9.0/24`) |
 
 The evaluation fails if the SSH list leaves out `192.168.5.15`
-(`nixos/deployed-by-root-plane.nix`). The kernel log records refused SSH
+(`servacho.ssh.requiredSources`, set in `nixos/flake.nix`). The kernel log records refused SSH
 connections, with a rate limit (6 a minute, bursts of 5):
 `journalctl -k -g servacho-ssh-refused`. Attempts above that rate get no
 line.

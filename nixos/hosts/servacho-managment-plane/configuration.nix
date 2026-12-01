@@ -6,6 +6,9 @@
 { ... }:
 
 {
+  # Keeps penchev.dev's [follows-wan] records on the active WAN (docs/wan-dns.md).
+  servacho.wanDns.enable = true;
+
   # hardware-configuration.nix is the file nixos-generate-config wrote on the
   # VM; the flake imports it and refuses to evaluate without it.
 

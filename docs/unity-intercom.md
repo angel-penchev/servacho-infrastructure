@@ -8,7 +8,7 @@ Unity Intercom Server runs on `mac4o-mini`, a Mac mini in Public Servers (VLAN 4
 | UDP 20101 on both WANs → `192.168.4.24:20101` | `unifi_port_forward.unity_intercom`, `tofu/unifi/port_forwards.tf` | tofu |
 | TCP 20110 on all WANs → `192.168.4.24:20110`, TSL 3.1 tally (below) | `unifi_port_forward.unity_intercom_tally`, `tofu/unifi/port_forwards.tf` | tofu (made in the UI first, `docs/unifi-browser-changes.md`) |
 | `intercom.qo.ax` A, DNS only, TTL 60, comment "Unity Intercom on mac4o-mini; UDP 20101, TCP 20110 tally forwarded by servacho. [follows-wan]" | Cloudflare, zone `qo.ax` (Quackstack account) | [qoax-infrastructure](https://github.com/qoax-community/qoax-infrastructure) (`tofu/dns/follows_wan.tf`, `docs/dns.md`), which ignores its address; the address is `wan-dns`'s |
-| `wan-dns`: the record's address follows the active WAN | `nixos/hosts/qoax-community-management-plane/wan-dns.nix` ([wan-dns.md](wan-dns.md)) | NixOS on Qoax's management plane (`192.168.10.15`), beside the repository that manages the zone |
+| `wan-dns`: the record's address follows the active WAN | infrastructure-reusables' `nixosModules.wan-dns` ([wan-dns.md](wan-dns.md)) | NixOS on Qoax's management plane (`192.168.10.15`), beside the repository that manages the zone |
 
 The record must stay DNS only: Cloudflare's proxy carries HTTP(S), not UDP. Change its TTL or comment in qoax-infrastructure, not the dashboard.
 

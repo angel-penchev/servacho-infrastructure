@@ -4,7 +4,8 @@
 # VM's hardware and disk layout come from infrastructure-reusables.
 { ... }:
 {
-  imports = [ ./wan-dns.nix ];
+  # Keeps the Quackstack zones' [follows-wan] records on the active WAN (docs/wan-dns.md).
+  servacho.wanDns.enable = true;
 
   networking.hostName = "qoax-community-management-plane";
 

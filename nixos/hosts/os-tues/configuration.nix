@@ -76,18 +76,9 @@ in
   ];
 
   networking.hostName = "os-tues";
-  networking.useDHCP = false;
-  systemd.network = {
-    enable = true;
-    networks."10-lan" = {
-      matchConfig.Type = "ether";
-      address = [ "${address}/${toString prefixLength}" ];
-      gateway = [ gateway ];
-      dns = [
-        "1.1.1.1"
-        "1.0.0.1"
-      ];
-    };
+  servacho.network = {
+    inherit address prefixLength gateway;
+    match.Type = "ether";
   };
 
   # Data disk one (tofu/os_tues.tf): a student filling it cannot fill the
