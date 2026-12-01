@@ -45,16 +45,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1794857440,
-        "narHash": "sha256-GzLeudC8/1fiBO739ACp2K98DxeR8xmRQ6akLxY4ou0=",
+        "lastModified": 1796084182,
+        "narHash": "sha256-qUvxq3P8J74O4SeGlcqXeB2YJis/Nyk4CNse+sJd9lI=",
         "owner": "angel-penchev",
         "repo": "infrastructure-reusables",
-        "rev": "4026ff8df4520843953f000f719e4ea8372df738",
+        "rev": "d296cfe1a3d3f6ea8cd2ec19174ee324d4867d4c",
         "type": "github"
       },
       "original": {
         "owner": "angel-penchev",
-        "ref": "v0.10.0",
+        "ref": "v0.12.0",
         "repo": "infrastructure-reusables",
         "type": "github"
       }
