@@ -88,5 +88,6 @@ Without the token, every plan fails when it reads the secret.
   scan. Both of Cloudflare's nameservers then answered the same as
   `ns1.digitalocean.com` for every name and type. Then the nameservers were
   changed at Squarespace. After that, `vpn` moved from the droplet to the home
-  WAN, and its AAAA record was deleted. `tofu/imports_dns.tf` adopts the 32
-  records, which the API made outside the state. Delete that file after the apply that imports them.
+  WAN, and its AAAA record was deleted. The API made the 32 records outside
+  the state. A one-time file of import blocks, `tofu/imports_dns.tf`, adopted
+  them in the apply of #122. A later change deleted that file.
