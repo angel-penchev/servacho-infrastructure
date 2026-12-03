@@ -25,11 +25,8 @@ adding one is a pull request.
 
 The forward sends the home's 80 and 443 to the VM. Before it, nothing served
 them from the time `192.168.5.58` was shut down (below). The first tenant is Qoax's `qoax-broadcast`, its host for event
-services. It serves Ontime at `ontime.qo.ax`, behind Cloudflare's proxy. The
-host moves from `192.168.10.23` to `192.168.10.24`, because Qoax's
-`qoax-internal-tools` cluster takes `.21` to `.23`. Until the move ends, the
-tenant lists both addresses, and HAProxy sends each connection to the one
-that is up.
+services on `192.168.10.24`. It serves Ontime at `ontime.qo.ax`, behind
+Cloudflare's proxy.
 
 ## How it routes
 
