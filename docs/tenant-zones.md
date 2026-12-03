@@ -3,8 +3,9 @@
 Each organisation's VLAN is in a UniFi firewall zone of its own. The gateway
 blocks a custom zone to and from every other zone, except to External and
 Gateway. So a tenant VM cannot open a connection to Proxmox, the root plane,
-the JetKVMs, Main, the other tenant or the UniFi devices' management
-addresses. The policies below open only the flows the tenants need, each
+the JetKVMs, Main, the other tenant or the switches and access points on
+VLAN 99. The gateway itself stays open to it
+([What stays blocked](#what-stays-blocked)). The policies below open only the flows the tenants need, each
 limited by source, destination and port (#104).
 
 | Zone | Network | Code |
@@ -30,7 +31,7 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 | `Allow ingress to <tenant>` (`tofu/unifi/ingress.tf`) | Dmz, the ingress VM `192.168.4.16` | The tenant's servers in `nixos/hosts/ingress/tenants.json` | Their ports, 80 and 443 | Public HTTP and HTTPS through the ingress, and HAProxy's health checks ([ingress.md](ingress.md)). Today only `qoax-broadcast` at `192.168.10.24`. |
 | `Allow Main SSH to Qoax`, `… to Sugaming` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. Each host's own SSH sources decide who gets in. |
 | `Allow Vpn SSH to Qoax`, `… to Sugaming` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
-| `Allow Main to Ontime`, `Allow Vpn to Ontime` | Main; the Vpn zone | Qoax, `qoax-broadcast` `192.168.10.24` | 4001 | Ontime, for Bitfocus Companion at the venue (qoax-infrastructure `docs/qoax-broadcast.md`). |
+| `Allow Main to Ontime`, `Allow Vpn to Ontime` | Main, and the Vpn zone | Qoax, `qoax-broadcast` `192.168.10.24` | 4001 | Ontime, for Bitfocus Companion at the venue (qoax-infrastructure `docs/qoax-broadcast.md`). |
 
 The admins' sources are those of `nixos/admin-sources.nix`: Main and the three
 VPN subnets.
@@ -109,8 +110,8 @@ works whatever the tenant policies do.
   3. Edit `Allow ingress to qoax-broadcast`, and set its destination zone
      back to Internal.
   4. Revert the pull request that made the zones, and merge the revert. Its
-     plan must delete the two zones and their policies, and update the
-     ingress policy's zone to Internal. Nobody has measured what the
-     controller does when it deletes a zone that still holds a network, so
-     do steps 2 and 3 first.
+     plan must delete the two zones and their policies. It shows no change
+     to the ingress policy, because step 3 set its zone already. Steps 2
+     and 3 come first because the controller's behaviour is not known when
+     it deletes a zone that still holds a network.
   5. Run the verification above.

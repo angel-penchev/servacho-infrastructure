@@ -65,7 +65,7 @@ locals {
   ]))
 
   # Servers on Public Servers share the VM's network, so need no policy. A
-  # server on no routed network gets no zone; ingress_misplaced refuses it.
+  # server on no routed network gets no zone, and ingress_misplaced refuses it.
   ingress_servers = {
     for tenant, t in local.ingress_tenants : tenant => [
       for server in concat(t.https, try(t.http, [])) : {
