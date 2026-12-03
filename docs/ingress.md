@@ -19,7 +19,7 @@ adding one is a pull request.
 | The VM's address, prefix and gateway, their one copy | `nixos/hosts/ingress/vm.json`, which the host, `tofu/ingress.tf` and `tofu/unifi/ingress.tf` read; the plan fails if it leaves Public Servers | a pull request; moving the VM takes more ([Known gaps](#known-gaps)) |
 | The tenants | `nixos/hosts/ingress/tenants.json` | a pull request ([Adding a tenant](#adding-a-tenant)) |
 | Cloudflare's IPv4 ranges, whose addresses may hold more connections ([limits](#how-it-routes)) | `nixos/hosts/ingress/cloudflare-ipv4.txt`, kept by hand from <https://www.cloudflare.com/ips-v4> | a pull request |
-| One `Dmz → Internal` policy per tenant, from the VM to its servers' addresses and ports | `unifi_firewall_policy.ingress`, `tofu/unifi/ingress.tf`, from the same file | tofu |
+| One policy per tenant, from `Dmz` to the zone of its servers' network, from the VM to their addresses and ports | `unifi_firewall_policy.ingress`, `tofu/unifi/ingress.tf`, from the same file | tofu |
 | The reservation of `192.168.4.16` | `unifi_client.ingress`, `tofu/unifi/clients.tf` ([The reservation](#the-reservation)) | the controller first, then tofu |
 | TCP 80 and 443 on all WANs → `192.168.4.16` | `unifi_port_forward.ingress`, `tofu/unifi/port_forwards.tf` ([The forward](#the-forward)) | the controller first, then tofu |
 
@@ -138,7 +138,11 @@ Cloudflare's proxy. The owner's password vault, `vaultwarden` on
      blocks traffic between two `Dmz` networks;
    - a server is another network's gateway, or an infrastructure host
      reserved in `tofu/unifi/clients.tf`: the Proxmox host, a management
-     plane or a JetKVM.
+     plane or a JetKVM;
+   - the tenant's servers off Public Servers are in more than one zone:
+     Private Servers is in `Internal`, Qoax VPS in `Qoax` and SUGAMING VPS
+     in `Sugaming` ([tenant-zones.md](tenant-zones.md)), and a policy has
+     one destination zone.
 
    The error names the entries. The first five are the VM's system build,
    which also builds on its own on x86_64-linux Nix such as the root
@@ -148,7 +152,7 @@ Cloudflare's proxy. The owner's password vault, `vaultwarden` on
    nix build ./nixos#checks.x86_64-linux.ingress-haproxy
    ```
 
-   The last two are `terraform_data.ingress_checks` in
+   The last three are `terraform_data.ingress_checks` in
    `tofu/unifi/ingress.tf`, which only the plan runs. The system's build
    also tries the Nix checks on files they must refuse (`rejectedFiles` in
    `haproxy.nix`) and fails if one gets through, so a change that breaks a
@@ -250,9 +254,10 @@ connections, with a rate limit (6 a minute, bursts of 5):
 line.
 The exporter's line gets the monitoring VM of #68 once that has an address.
 
-On the gateway, `Dmz → Internal` is blocked, so the VM reaches only what a
-tenant's policy opens. Internal, the VPNs and the gateway may reach the VM,
-whose own rules then admit only the sources above.
+On the gateway, `Dmz` to `Internal`, `Qoax` and `Sugaming` is blocked, so
+the VM reaches only what a tenant's policy opens. Internal, the VPNs and the
+gateway may reach the VM, whose own rules then admit only the sources above.
+The tenant zones may not ([tenant-zones.md](tenant-zones.md)).
 
 ## Logs
 
@@ -398,11 +403,11 @@ In a pull request of its own that updates this file:
   address.
 - **Each tenant's records name one line at a time** (#70), even with the
   forward on both lines.
-- **Nothing pins Private Servers, Qoax VPS and SUGAMING VPS to Internal**,
-  the zone the tenants' policies open. They are in it only because no zone
-  in `tofu/unifi/firewall.tf` lists them; one moved to a zone of its own
-  would leave its tenants' policies matching nothing, and no plan would
-  fail.
+- **The zone of each server network is written twice.** `tofu/unifi/ingress.tf`
+  names it in `ingress_routed_networks`, and the zone's `network_ids` (or,
+  for Private Servers, no zone in code) puts the network in it. A network
+  moved to another zone without a change to that list leaves its tenants'
+  policies matching nothing, and no plan fails.
 - **Nothing checks a tenant's certificates.** One that covers another
   tenant's names can get requests meant for that tenant
   ([A tenant's certificates](#a-tenants-certificates)). HAProxy can't stop

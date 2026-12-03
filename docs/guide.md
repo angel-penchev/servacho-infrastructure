@@ -630,7 +630,7 @@ With GitOps established, all further changes are handled via Pull Requests. A fo
 
 Managing the Unifi network layer via OpenTofu ensures that the physical and logical network configurations remain synchronized with the compute infrastructure. By utilizing a Unifi OpenTofu provider, the infrastructure pipeline can programmatically define networks, firewall rules, and DHCP reservations. The network topology dictates the operational boundaries for the virtual machines.
 
-> **Done differently.** The UniFi configuration lives in `tofu/unifi/` with the `ubiquiti-community/unifi` provider, not `paultyng/unifi`; `tofu/unifi/README.md` maps it. There is no VLAN 11: Qoax VPS was widened to a /23 instead. The DHCP pools of the organisations' VLANs start at `.100`, which leaves `.2`–`.99` for static hosts such as each management plane on `.15`. The table below reflects that.
+> **Done differently.** The UniFi configuration lives in `tofu/unifi/` with the `ubiquiti-community/unifi` provider, not `paultyng/unifi`; `tofu/unifi/README.md` maps it. There is no VLAN 11: Qoax VPS was widened to a /23 instead. The DHCP pools of the organisations' VLANs start at `.100`, which leaves `.2`–`.99` for static hosts such as each management plane on `.15`. Each organisation's VLAN is in a firewall zone of its own, which the gateway blocks from the other networks except for the flows in [tenant-zones.md](tenant-zones.md). The table below reflects that.
 
 The following table outlines the prescribed VLAN architecture based on the specified network requirements and the provided environment topography:
 
@@ -642,9 +642,9 @@ The following table outlines the prescribed VLAN architecture based on the speci
 | Public Servers | 4 | 192.168.4.0/24 | Server | Externally facing services, reverse proxies, and ingress controllers |
 | Private Servers | 5 | 192.168.5.0/24 | Server | Internal databases, management planes, and personal administration |
 | IoT | 6 | 192.168.6.0/24 | Server | Isolated smart devices and sensors |
-| Qoax VPS | 10 | 192.168.10.0/23 | Server (from .100) | Multi-tenant compute for the Qoax organization |
+| Qoax VPS | 10 | 192.168.10.0/23 | Server (from .100) | Compute for the Qoax organization, in its own `Qoax` zone |
 | Qoax Public Servers | 12 | 192.168.12.0/24 | Server (from .100) | Qoax's hosts the internet reaches through a port forward, in the Dmz zone (FMI{Codes} VPS until November 2026) |
-| SUGAMING VPS | 13 | 192.168.13.0/24 | Server (from .100) | Isolated compute for the SUGAMING student club |
+| SUGAMING VPS | 13 | 192.168.13.0/24 | Server (from .100) | Compute for the SUGAMING student club, in its own `Sugaming` zone |
 
 ### Implementation Steps
 

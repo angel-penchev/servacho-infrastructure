@@ -470,8 +470,10 @@ The `StKr_IoT_2.4GHz` diff matters: applying the code would drop WPA3 from that 
 
 | Zone | Networks |
 |---|---|
-| Internal | Default (Untagged), UniFi Devices (VLAN 99), Main, Private Servers, Qoax VPS, SUGAMING VPS |
+| Internal | Default (Untagged), UniFi Devices (VLAN 99), Main, Private Servers *(Qoax VPS and SUGAMING VPS until #104's apply)* |
 | IoT *(custom zone, verified 2026-09-13; `unifi_firewall_zone.iot` since 2026-09-14)* | IoT |
+| Qoax *(custom zone, `unifi_firewall_zone.qoax`, created by #104's apply; [tenant-zones.md](tenant-zones.md))* | Qoax VPS |
+| Sugaming *(custom zone, `unifi_firewall_zone.sugaming`, created by #104's apply)* | SUGAMING VPS |
 | External | Vivacom Primary, Vivacom Secondary |
 | Gateway | – |
 | Vpn | – |
