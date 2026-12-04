@@ -14,6 +14,7 @@ repository, not here.
 | `hosts/*-management-plane.nix`, `hosts/qoax-community-management-plane/` | The organisations' planes, installed and deployed by `tofu/organisation/plane.tf` (see [docs/tenant-management-planes.md](../docs/tenant-management-planes.md)) |
 | `hosts/os-tues/` | The operating systems class's machine, installed and deployed by `tofu/os_tues.tf`, with `os-tues-students`, which makes the students' accounts, sudo for its teachers, and LazyVim as everyone's `nvim` (see [docs/os-tues.md](../docs/os-tues.md)) |
 | `hosts/ingress/` | The VM that routes the internet's 80 and 443 to each tenant by name, installed and deployed by `tofu/ingress.tf` at the address in `vm.json`: HAProxy built from `tenants.json`, which the flake's `ingress-haproxy` check validates (see [docs/ingress.md](../docs/ingress.md)) |
+| `hosts/vaultwarden/` | The owner's password vault, installed and deployed by `tofu/vaultwarden.tf` at the address in `vm.json`: Vaultwarden behind nginx, ACME, and a nightly restic backup to R2 (see [docs/vaultwarden.md](../docs/vaultwarden.md)) |
 | `images/installer.nix` | The installer ISO an organisation's plane boots from an empty disk, letting the root plane in with its deploy key |
 | `admin-sources.nix` | The networks administrators open SSH connections from, for a host's `servacho.ssh.sources` |
 
@@ -22,8 +23,8 @@ repository, not here.
 infrastructure-reusables requires `servacho.ssh.sources` on each host built
 on its `base` module: the addresses that may open SSH connections to the
 host, or `"any"`. A host that gets a list takes `admin-sources.nix` and adds
-its deployer. `hosts/ingress/` has such a list. Every other host here sets
-`"any"`, so sshd is open to every source.
+its deployer. `hosts/ingress/` and `hosts/vaultwarden/` have such a list.
+Every other host here sets `"any"`, so sshd is open to every source.
 
 The root plane deploys the other hosts over SSH from `192.168.5.15`.
 `flake.nix` sets `servacho.ssh.requiredSources = [ "192.168.5.15" ]` on each of
@@ -53,9 +54,9 @@ builds what it deploys.
 
 The tag is in `flake.nix`, in the `?ref=` of the OpenTofu modules in
 `tofu/organisations.tf`, `tofu/organisation/plane.tf`, `tofu/os_tues.tf`,
-`tofu/ingress.tf` and `tofu/dns/zones.tf`, and in each `uses:` of its actions in
-`../.github/workflows/`. Change all of them to the new tag, then lock only
-that input:
+`tofu/ingress.tf`, `tofu/vaultwarden.tf` and `tofu/dns/zones.tf`, and in
+each `uses:` of its actions in `../.github/workflows/`. Change all of them to
+the new tag, then lock only that input:
 
 ```bash
 nix flake update reusables --flake ./nixos

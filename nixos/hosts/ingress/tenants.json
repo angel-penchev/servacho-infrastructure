@@ -4,5 +4,11 @@
     "https": ["192.168.10.24:443"],
     "http": ["192.168.10.24:80"],
     "proxy_protocol": true
+  },
+  "vaultwarden": {
+    "names": ["bitwarden.penchev.dev"],
+    "https": ["192.168.4.21:443"],
+    "http": ["192.168.4.21:80"],
+    "proxy_protocol": true
   }
 }

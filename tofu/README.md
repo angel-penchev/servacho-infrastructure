@@ -11,6 +11,7 @@ What the root management plane applies. The state is local to the plane
 | `organisations.tf`, `organisation/` | One `organisation` per organisation: its pool, OpenTofu user and token, the token's copy in the root OpenBao, and its management plane ([docs/tenant-management-planes.md](../docs/tenant-management-planes.md)) |
 | `os_tues.tf` | The operating systems class's machine: its VM and its NixOS; the students' accounts are the `os-tues students` workflow's ([docs/os-tues.md](../docs/os-tues.md)) |
 | `ingress.tf` | The ingress VM and its NixOS, which route the internet's 80 and 443 to each tenant by name; the gateway's policies for its tenants are in `unifi/ingress.tf` ([docs/ingress.md](../docs/ingress.md)) |
+| `vaultwarden.tf` | The owner's password vault: its VM, its NixOS, and the R2 keys and restic password it gets at install. Its route is a tenant of the ingress VM ([docs/vaultwarden.md](../docs/vaultwarden.md)) |
 | `unifi_module.tf`, `unifi/` | The UniFi controller ([unifi/README.md](unifi/README.md)) |
 | `dns_module.tf`, `dns/` | The `penchev.dev` zone on Cloudflare through infrastructure-reusables' `cloudflare-dns`, and what `wan-dns` on the root plane reads ([docs/dns.md](../docs/dns.md)) |
 

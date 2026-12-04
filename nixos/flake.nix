@@ -127,6 +127,17 @@
           ];
         };
 
+        # The owner's password vault, Vaultwarden for bitwarden.penchev.dev,
+        # installed and deployed by tofu/vaultwarden.tf (docs/vaultwarden.md).
+        vaultwarden = lib.nixosSystem {
+          inherit system;
+          modules = [
+            reusables.nixosModules.base
+            reusables.nixosModules.proxmox-guest
+            ./hosts/vaultwarden/configuration.nix
+          ];
+        };
+
         # The ISO an organisation's plane boots before it has a system of its own.
         installer = lib.nixosSystem {
           inherit system;
@@ -163,6 +174,7 @@
         # The tenant file's checks and haproxy -c; the assertions on
         # rejectedFiles run only in checks.ingress (hosts/ingress/haproxy.nix).
         ingress-haproxy = self.nixosConfigurations.ingress.config.system.build.haproxyCheck;
+        vaultwarden = self.nixosConfigurations.vaultwarden.config.system.build.toplevel;
         installer = self.nixosConfigurations.installer.config.system.build.toplevel;
       };
 
