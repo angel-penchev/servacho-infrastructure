@@ -5,9 +5,9 @@ It runs [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a server
 for the Bitwarden clients, at `https://bitwarden.penchev.dev`. nginx on the VM
 ends TLS. A nightly restic run copies a consistent backup to Cloudflare R2.
 
-The vault moves here later from the DigitalOcean droplet `penchev`. Until that
-cut-over, `bitwarden.penchev.dev` points at the droplet
-([dns.md](dns.md)), and this VM serves an empty vault that nobody uses.
+`bitwarden.penchev.dev` is an A record that follows the home's active WAN
+([dns.md](dns.md)). The vault came here from the DigitalOcean droplet
+`penchev`.
 
 | Piece | Where | Managed by |
 |---|---|---|
@@ -19,7 +19,7 @@ cut-over, `bitwarden.penchev.dev` points at the droplet
 | The TLS certificate and the ACME account | `/var/lib/acme` on the VM | NixOS's `security.acme` |
 | The R2 keys and the restic password | `secret/vaultwarden` in the root OpenBao, and `/var/lib/secrets/vaultwarden/` on the VM ([Secrets](#secrets)) | by hand. tofu copies them at install only |
 | The off-site backup | R2 bucket `penchev-vaultwarden-backup`, restic repository `98c7059ba7` | restic on the VM |
-| `bitwarden.penchev.dev` and `www.bitwarden.penchev.dev` | `tofu/dns/penchev_dev.tf`, still the droplet's address, with a TTL of 60 s for the cut-over | tofu. They change at cut-over |
+| `bitwarden.penchev.dev`, an A record with a TTL of 60 s | `tofu/dns/follows_wan.tf` | tofu creates it. `wan-dns` keeps it on the active WAN |
 | The reservation of `192.168.4.21` | `unifi_client.vaultwarden`, `tofu/unifi/clients.tf` | the controller first, then tofu |
 
 ## How traffic flows
@@ -46,8 +46,7 @@ ingress instead (below).
 - **The client's address:** nginx puts it in `X-Real-IP`, which Vaultwarden
   uses for its logs and its limits per address.
 
-`www.bitwarden.penchev.dev` is in DNS, but not in the tenant's `names`. The
-ingress closes connections for it.
+`www.bitwarden.penchev.dev` is not in DNS.
 
 ## The firewall
 
@@ -205,8 +204,8 @@ nginx uses a Let's Encrypt certificate for `bitwarden.penchev.dev`. NixOS's
 `security.acme` gets it with lego, through HTTP-01 on port 80, through the
 ingress. The ACME account has no email address.
 
-**Before the cut-over, the order fails.** The name still points at the
-droplet, so Let's Encrypt cannot reach this VM. This is expected:
+**While the name does not point at this VM, the order fails.** Let's
+Encrypt cannot reach the VM. This is expected:
 
 - NixOS puts a self-signed certificate in place first, so nginx starts.
 - The first order that fails exits with code 10.
@@ -217,15 +216,14 @@ droplet, so Let's Encrypt cannot reach this VM. This is expected:
   account exists after the first boot, and the nightly backup holds it.
 - `acme-renew-bitwarden.penchev.dev.timer` tries again each day.
 
-To test the VM through the ingress before the cut-over, from outside the
-home:
+To test the VM through the ingress without DNS, from outside the home:
 
 ```bash
 curl -k --resolve bitwarden.penchev.dev:443:<the line address> https://bitwarden.penchev.dev/alive
 ```
 
-**After the cut-over,** get the certificate at once instead of waiting for
-the timer:
+**When the name points at this VM,** get the certificate at once instead
+of waiting for the timer:
 
 1. Run `systemctl start acme-order-renew-bitwarden.penchev.dev.service`.
 2. Make sure that `/var/lib/acme/bitwarden.penchev.dev/acme-success` exists.
