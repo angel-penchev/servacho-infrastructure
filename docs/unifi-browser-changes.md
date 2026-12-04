@@ -8,6 +8,18 @@ Changes were made through the user's authenticated Chrome session against the co
 
 ---
 
+## Session 2026-12-04: VM 102's client removed
+
+Made from the user's Chrome session through the controller's REST API, after VM 102 (`penchev.dev`, the old proxy at `192.168.5.58`) was destroyed on Servacho-Gosho ([ingress.md](ingress.md#the-old-proxy-at-19216855858)). `rest/user` was read before and after.
+
+| Object | Change |
+|---|---|
+| Client `b878483c-c5a3-4bdf-a40d-a61ced267477` (`bc:24:11:47:55:4e`, hostname `penchev-dev-server`, last IP `192.168.5.59`, no fixed IP) | Forgotten: `POST cmd/stamgr` `{"cmd": "forget-sta"}`, `rc` `ok`. `rest/user` no longer has the MAC. |
+
+**Code.** No change. `clients.tf` never declared this client.
+
+---
+
 ## Session 2026-12-04: the vaultwarden VM's reservation
 
 Made from the user's Chrome session through the controller's REST API, as a read-modify-write of the client, in the same shape as the ingress VM's reservation. Read back over the same endpoint. Before the write, no other client had `192.168.4.21` as its fixed IP or its last IP.
