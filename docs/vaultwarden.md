@@ -20,7 +20,7 @@ cut-over, `bitwarden.penchev.dev` points at the droplet
 | The R2 keys and the restic password | `secret/vaultwarden` in the root OpenBao, and `/var/lib/secrets/vaultwarden/` on the VM ([Secrets](#secrets)) | by hand. tofu copies them at install only |
 | The off-site backup | R2 bucket `penchev-vaultwarden-backup`, restic repository `98c7059ba7` | restic on the VM |
 | `bitwarden.penchev.dev` and `www.bitwarden.penchev.dev` | `tofu/dns/penchev_dev.tf`, still the droplet's address | tofu. They change at cut-over |
-| The reservation of `192.168.4.21` | none yet ([Known gaps](#known-gaps)) | the controller first, then tofu |
+| The reservation of `192.168.4.21` | `unifi_client.vaultwarden`, `tofu/unifi/clients.tf` | the controller first, then tofu |
 
 ## How traffic flows
 
@@ -398,10 +398,6 @@ Never reinstall to rotate a secret ([Rotating a secret](#rotating-a-secret)).
 
 - **One VM on one host.** It fails with the host. The backup is off-site, so
   the vault survives a lost host, but a restore needs a new VM.
-- **No reservation for `192.168.4.21` yet.** Public Servers' DHCP hands out
-  `.6`–`.254`, so it can give `.21` to another machine. A later pull request
-  imports the reservation after it is made on the controller, as for
-  ingress ([ingress.md, "The reservation"](ingress.md#the-reservation)).
 - **The PROXY header is trusted by address.** With the Proxmox firewall off,
   root on another VM on VLAN 4 (os-tues has student shells) can take
   `192.168.4.16` by ARP spoofing. It can then forge clients' addresses,
