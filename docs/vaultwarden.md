@@ -19,7 +19,7 @@ cut-over, `bitwarden.penchev.dev` points at the droplet
 | The TLS certificate and the ACME account | `/var/lib/acme` on the VM | NixOS's `security.acme` |
 | The R2 keys and the restic password | `secret/vaultwarden` in the root OpenBao, and `/var/lib/secrets/vaultwarden/` on the VM ([Secrets](#secrets)) | by hand. tofu copies them at install only |
 | The off-site backup | R2 bucket `penchev-vaultwarden-backup`, restic repository `98c7059ba7` | restic on the VM |
-| `bitwarden.penchev.dev` and `www.bitwarden.penchev.dev` | `tofu/dns/penchev_dev.tf`, still the droplet's address | tofu. They change at cut-over |
+| `bitwarden.penchev.dev` and `www.bitwarden.penchev.dev` | `tofu/dns/penchev_dev.tf`, still the droplet's address, with a TTL of 60 s for the cut-over | tofu. They change at cut-over |
 | The reservation of `192.168.4.21` | `unifi_client.vaultwarden`, `tofu/unifi/clients.tf` | the controller first, then tofu |
 
 ## How traffic flows

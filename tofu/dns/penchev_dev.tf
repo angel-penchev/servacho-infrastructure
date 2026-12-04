@@ -4,7 +4,8 @@ locals {
 
   # The names that point at the DigitalOcean droplet "penchev", with what each
   # serves there (angel-penchev/personal-server). They move off it with the
-  # droplet's services.
+  # droplet's services. A name with a ttl moves soon: with a short TTL,
+  # resolvers follow the move within a minute.
   droplet_names = {
     apex          = { name = "penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
     www           = { name = "www.penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
@@ -14,15 +15,15 @@ locals {
     www_admin     = { name = "www.admin.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
     eleggo        = { name = "eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
     www_eleggo    = { name = "www.eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
-    bitwarden     = { name = "bitwarden.penchev.dev", comment = "Vaultwarden on the DigitalOcean droplet penchev." }
-    www_bitwarden = { name = "www.bitwarden.penchev.dev", comment = "Vaultwarden on the DigitalOcean droplet penchev." }
+    bitwarden     = { name = "bitwarden.penchev.dev", ttl = 60, comment = "Vaultwarden on the DigitalOcean droplet penchev." }
+    www_bitwarden = { name = "www.bitwarden.penchev.dev", ttl = 60, comment = "Vaultwarden on the DigitalOcean droplet penchev." }
     email         = { name = "email.penchev.dev", comment = "Mailu's web pages on the DigitalOcean droplet penchev." }
     www_email     = { name = "www.email.penchev.dev", comment = "Mailu's web pages on the DigitalOcean droplet penchev." }
   }
 
   penchev_dev_records = merge(
-    { for key, n in local.droplet_names : "${key}_a" => { type = "A", name = n.name, content = local.droplet_ipv4, comment = n.comment } },
-    { for key, n in local.droplet_names : "${key}_aaaa" => { type = "AAAA", name = n.name, content = local.droplet_ipv6, comment = n.comment } },
+    { for key, n in local.droplet_names : "${key}_a" => { type = "A", name = n.name, content = local.droplet_ipv4, ttl = try(n.ttl, null), comment = n.comment } },
+    { for key, n in local.droplet_names : "${key}_aaaa" => { type = "AAAA", name = n.name, content = local.droplet_ipv6, ttl = try(n.ttl, null), comment = n.comment } },
     {
       # servacho forwards no port for either name (unifi/port_forwards.tf).
       mc_a                 = { type = "A", name = "mc.penchev.dev", content = "46.10.181.183", comment = "servacho's WAN1. servacho forwards no port for it." }
