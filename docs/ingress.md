@@ -141,7 +141,7 @@ Cloudflare's proxy. The owner's password vault, `vaultwarden` on
      plane or a JetKVM;
    - the tenant's servers off Public Servers are in more than one zone:
      Private Servers is in `Internal`, Qoax VPS in `Qoax` and SUGAMING VPS
-     in `Sugaming` ([tenant-zones.md](tenant-zones.md)), and a policy has
+     in `SUGAMING` ([tenant-zones.md](tenant-zones.md)), and a policy has
      one destination zone.
 
    The error names the entries. The first five are the VM's system build,
@@ -254,7 +254,7 @@ connections, with a rate limit (6 a minute, bursts of 5):
 line.
 The exporter's line gets the monitoring VM of #68 once that has an address.
 
-On the gateway, `Dmz` to `Internal`, `Qoax` and `Sugaming` is blocked, so
+On the gateway, `Dmz` to `Internal`, `Qoax` and `SUGAMING` is blocked, so
 the VM reaches only what a tenant's policy opens. Internal, the VPNs and the
 gateway may reach the VM, whose own rules then admit only the sources above.
 The tenant zones may not ([tenant-zones.md](tenant-zones.md)).

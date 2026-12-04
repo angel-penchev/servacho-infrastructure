@@ -28,7 +28,7 @@ resource "unifi_firewall_zone" "qoax" {
 }
 
 resource "unifi_firewall_zone" "sugaming" {
-  name = "Sugaming"
+  name = "SUGAMING"
 
   network_ids = [
     unifi_network.sugaming_vps.id
@@ -44,7 +44,7 @@ locals {
       plane   = unifi_client.qoax_community_management_plane.fixed_ip
     }
     sugaming = {
-      label   = "Sugaming"
+      label   = "SUGAMING"
       zone_id = unifi_firewall_zone.sugaming.id
       network = unifi_network.sugaming_vps
       plane   = unifi_client.sugaming_management_plane.fixed_ip

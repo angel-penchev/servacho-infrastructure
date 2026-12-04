@@ -25,7 +25,7 @@ organisation's to allocate, in its own infrastructure repository (Qoax
 Community's are in qoax-community/qoax-infrastructure).
 
 Each organisation's VLAN is in a UniFi firewall zone of its own (`Qoax`,
-`Sugaming`). The gateway blocks it from every other network, except for the
+`SUGAMING`). The gateway blocks it from every other network, except for the
 flows in [tenant-zones.md](tenant-zones.md): the root plane's SSH to it, its
 plane's access to the Proxmox API, and the admins' SSH. A new
 organisation's VLAN gets a zone of its own in `tofu/unifi/tenants.tf` and an

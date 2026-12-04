@@ -11,7 +11,7 @@ limited by source, destination and port (#104).
 | Zone | Network | Code |
 |---|---|---|
 | `Qoax` | Qoax VPS, VLAN 10, `192.168.10.0/23` | `unifi_firewall_zone.qoax`, `tofu/unifi/tenants.tf` |
-| `Sugaming` | SUGAMING VPS, VLAN 13, `192.168.13.0/24` | `unifi_firewall_zone.sugaming`, `tofu/unifi/tenants.tf` |
+| `SUGAMING` | SUGAMING VPS, VLAN 13, `192.168.13.0/24` | `unifi_firewall_zone.sugaming`, `tofu/unifi/tenants.tf` |
 
 Traffic inside one VLAN does not go through the gateway, so no policy
 applies to it: a plane and the VMs on its VLAN, and the nodes of a k3s
@@ -25,12 +25,12 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 
 | Policy | Source | Destination | Port | Why |
 |---|---|---|---|---|
-| `Allow root plane to Qoax`, `… to Sugaming` | Internal, the root plane `192.168.5.15` | The whole tenant network | 22 | The root plane deploys each tenant plane, bootstraps its OpenBao and unseals it over SSH (`scripts/lib/tenant-plane.sh`), on every apply and every 30 minutes. A new or replaced plane VM is installed at the address its installer gets from DHCP, so `.15` alone is not enough. |
-| `Allow Qoax plane to Proxmox`, `Allow Sugaming plane to Proxmox` | The tenant's plane, `.15` | Internal, Proxmox `192.168.5.10` | 8006 | The plane's OpenTofu manages its pool through the Proxmox API. The provider has no `ssh` block, so the node's 22 stays closed. SUGAMING has no pipeline yet, but its plane holds its token. |
+| `Allow root plane to Qoax`, `… to SUGAMING` | Internal, the root plane `192.168.5.15` | The whole tenant network | 22 | The root plane deploys each tenant plane, bootstraps its OpenBao and unseals it over SSH (`scripts/lib/tenant-plane.sh`), on every apply and every 30 minutes. A new or replaced plane VM is installed at the address its installer gets from DHCP, so `.15` alone is not enough. |
+| `Allow Qoax plane to Proxmox`, `Allow SUGAMING plane to Proxmox` | The tenant's plane, `.15` | Internal, Proxmox `192.168.5.10` | 8006 | The plane's OpenTofu manages its pool through the Proxmox API. The provider has no `ssh` block, so the node's 22 stays closed. SUGAMING has no pipeline yet, but its plane holds its token. |
 | `Allow Qoax plane to Qoax Public Servers` | Qoax, `192.168.10.15` | Dmz, the whole Qoax Public Servers network | 22 | Qoax's plane deploys `qoax-broadcast-srt` (`192.168.12.23`) and installs new VLAN 12 hosts at their DHCP addresses. |
 | `Allow ingress to <tenant>` (`tofu/unifi/ingress.tf`) | Dmz, the ingress VM `192.168.4.16` | The tenant's servers in `nixos/hosts/ingress/tenants.json` | Their ports, 80 and 443 | Public HTTP and HTTPS through the ingress, and HAProxy's health checks ([ingress.md](ingress.md)). Today only `qoax-broadcast` at `192.168.10.24`. |
-| `Allow Main SSH to Qoax`, `… to Sugaming` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. Each host's own SSH sources decide who gets in. |
-| `Allow Vpn SSH to Qoax`, `… to Sugaming` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
+| `Allow Main SSH to Qoax`, `… to SUGAMING` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. Each host's own SSH sources decide who gets in. |
+| `Allow Vpn SSH to Qoax`, `… to SUGAMING` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
 | `Allow Main to Ontime`, `Allow Vpn to Ontime` | Main, and the Vpn zone | Qoax, `qoax-broadcast` `192.168.10.24` | 4001 | Ontime, for Bitfocus Companion at the venue (qoax-infrastructure `docs/qoax-broadcast.md`). |
 
 The admins' sources are those of `nixos/admin-sources.nix`: Main and the three
@@ -51,7 +51,7 @@ VPN subnets.
 - Tenant to Internal, except the two flows above to Proxmox `8006`. This
   closes Proxmox's SSH, the root plane's SSH, the JetKVMs, Main and the
   UniFi devices on VLAN 99.
-- Qoax to Sugaming, and Sugaming to Qoax.
+- Qoax to SUGAMING, and SUGAMING to Qoax.
 - Tenant to Dmz, except Qoax's plane to Qoax Public Servers on 22.
 - Tenant to IoT, Hotspot and Vpn.
 - Main and Vpn to any tenant port other than 22, and 4001 on
@@ -106,7 +106,7 @@ works whatever the tenant policies do.
 - **Everything must go back at once.**
   1. In the UniFi UI, from Main, open Settings → Policy Engine → Zones.
   2. Edit the `Qoax` zone, and move Qoax VPS back to Internal. Do the same
-     for `Sugaming` and SUGAMING VPS.
+     for `SUGAMING` and SUGAMING VPS.
   3. Edit `Allow ingress to qoax-broadcast`, and set its destination zone
      back to Internal.
   4. Revert the pull request that made the zones, and merge the revert. Its

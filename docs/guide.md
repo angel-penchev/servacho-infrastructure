@@ -644,7 +644,7 @@ The following table outlines the prescribed VLAN architecture based on the speci
 | IoT | 6 | 192.168.6.0/24 | Server | Isolated smart devices and sensors |
 | Qoax VPS | 10 | 192.168.10.0/23 | Server (from .100) | Compute for the Qoax organisation, in its own `Qoax` zone |
 | Qoax Public Servers | 12 | 192.168.12.0/24 | Server (from .100) | Qoax's hosts the internet reaches through a port forward, in the Dmz zone (FMI{Codes} VPS until November 2026) |
-| SUGAMING VPS | 13 | 192.168.13.0/24 | Server (from .100) | Compute for the SUGAMING student club, in its own `Sugaming` zone |
+| SUGAMING VPS | 13 | 192.168.13.0/24 | Server (from .100) | Compute for the SUGAMING student club, in its own `SUGAMING` zone |
 
 ### Implementation Steps
 

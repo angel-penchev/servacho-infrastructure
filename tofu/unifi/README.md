@@ -25,7 +25,7 @@ output → variable plumbing. One topic per file:
 | `clients.tf` | fixed-IP reservations | Clients |
 | `wlans.tf` | the four SSIDs | Settings → WiFi |
 | `firewall.tf` | zones (Dmz, Hotspot, IoT) and their policies | Settings → Policy Engine |
-| `tenants.tf` | one custom zone for each tenant VLAN (Qoax, Sugaming) and the policies for the flows that cross it. The apply creates them, not the UI (`docs/tenant-zones.md`) | Settings → Policy Engine |
+| `tenants.tf` | one custom zone for each tenant VLAN (Qoax, SUGAMING) and the policies for the flows that cross it. The apply creates them, not the UI (`docs/tenant-zones.md`) | Settings → Policy Engine |
 | `ingress.tf` | one policy per tenant of the ingress VM, from `nixos/hosts/ingress/tenants.json`, with the VM's address from `vm.json` beside it as their source; created by the apply, not in the UI first (`docs/ingress.md`). Also `terraform_data.ingress_checks`, nothing on the controller: its preconditions fail the plan if `vm.json` leaves Public Servers, if a tenant's server is off the four server networks or is the VM, a gateway or an infrastructure host, or if one tenant's servers are in two zones | Settings → Policy Engine |
 | `port_forwards.tf` | NAT port forwards | Settings → Policy Engine → NAT |
 | `radius.tf` | the RADIUS user accounts | Settings → Profiles → RADIUS |
