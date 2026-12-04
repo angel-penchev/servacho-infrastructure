@@ -48,6 +48,21 @@ resource "unifi_client" "ingress" {
   allow_existing = true
 }
 
+# The vaultwarden VM, VM 4021 (docs/vaultwarden.md). Its address is static
+# in the host configuration, from nixos/hosts/vaultwarden/vm.json. The
+# address is inside Public Servers' DHCP range, so the reservation keeps DHCP
+# from handing it to anything else.
+resource "unifi_client" "vaultwarden" {
+  mac            = "bc:24:11:d4:96:e8"
+  name           = "vaultwarden"
+  fixed_ip       = local.vaultwarden_vm.address
+  allow_existing = true
+}
+
+locals {
+  vaultwarden_vm = jsondecode(file("${path.module}/../../nixos/hosts/vaultwarden/vm.json"))
+}
+
 # USW Pro Max port 12.
 resource "unifi_client" "jetkvm_servacho_gosho" {
   mac      = "30:52:53:0a:09:87"
