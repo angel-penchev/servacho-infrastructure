@@ -2,7 +2,7 @@
 
 Each organisation's VLAN is in a UniFi firewall zone of its own. The gateway
 blocks a custom zone to and from every other zone, except to External and
-Gateway. So a tenant VM cannot open a connection to Proxmox, the root plane,
+Gateway, and from Gateway. So a tenant VM cannot open a connection to Proxmox, the root plane,
 the JetKVMs, Main, the other tenant or the switches and access points on
 VLAN 99. The gateway itself stays open to it
 ([What stays blocked](#what-stays-blocked)). The policies below open only the flows the tenants need, each
@@ -35,6 +35,13 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 
 The admins' sources are those of `nixos/admin-sources.nix`: Main and the three
 VPN subnets.
+
+Teleport (`192.168.7.0/24`) is not a network object, so Settings → Policy
+Engine → Zones lists only the OpenVPN and WireGuard servers in `Vpn`. The
+gateway still applies the `Vpn` zone's policies to Teleport clients. In the
+flow log, a flow from a Teleport client matches the same Vpn → Internal and
+Vpn → Dmz policies as a flow from WireGuard. So the `Vpn` policies above
+cover Teleport, and no policy names its subnet.
 
 ## The flows that need no policy
 

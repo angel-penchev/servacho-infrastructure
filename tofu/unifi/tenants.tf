@@ -1,7 +1,7 @@
 # One custom zone for each tenant network, and the flows that cross it
 # (docs/tenant-zones.md, #104). A custom zone is blocked to and from every
-# other zone, except to External and Gateway, so each flow below is the only
-# way across. The ingress VM's policies to the tenants are in ingress.tf.
+# other zone, except to External and Gateway and from Gateway, so each flow
+# below is the only way across. The ingress VM's policies to the tenants are in ingress.tf.
 #
 # Every policy declares enabled = true. The provider keeps the controller's
 # value when it is not set, so a policy the controller pauses would stay
@@ -52,7 +52,10 @@ locals {
   }
 
   # The admins' networks, as in nixos/admin-sources.nix: Main, and every
-  # remote-access server (vpn.tf), all of which are in the Vpn zone.
+  # remote-access server (vpn.tf). Teleport is not a network, so the Zones
+  # page lists only OpenVPN and WireGuard in Vpn. The gateway still applies
+  # the Vpn zone's policies to Teleport clients, so the vpn source covers
+  # Teleport too (docs/tenant-zones.md).
   tenant_admin_sources = {
     main = {
       label           = "Main"
