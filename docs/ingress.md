@@ -26,7 +26,9 @@ adding one is a pull request.
 The forward sends the home's 80 and 443 to the VM. Before it, nothing served
 them from the time `192.168.5.58` was shut down (below). The first tenant is Qoax's `qoax-broadcast`, its host for event
 services on `192.168.10.24`. It serves Ontime at `ontime.qo.ax`, behind
-Cloudflare's proxy.
+Cloudflare's proxy. The owner's password vault, `vaultwarden` on
+`192.168.4.21`, is a tenant for `bitwarden.penchev.dev`
+([vaultwarden.md](vaultwarden.md)).
 
 ## How it routes
 
