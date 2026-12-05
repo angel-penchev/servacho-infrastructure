@@ -64,6 +64,10 @@ cover Teleport, and no policy names its subnet.
 - Main and Vpn to any tenant port other than 22, and 4001 on
   `qoax-broadcast`. The k3s nodes admit the API (6443) only from their plane
   and their own cluster, so no policy opens it.
+- Ping (ICMP) from Main, the VPNs and Proxmox to the tenants. To make sure
+  that a VPN works, ping the gateway (`192.168.1.1`) or Proxmox
+  (`192.168.5.10`). To make sure that you can reach a tenant host, test its
+  SSH port, for example `nc -vz -w 3 192.168.10.15 22`.
 
 The gateway itself stays open to the tenant zones: a custom zone may reach
 Gateway on every port, the UniFi console's 443 included.
