@@ -31,6 +31,15 @@ locals {
       apex_google_site = { type = "TXT", name = "penchev.dev", content = "google-site-verification=fAC25fN8KB1sO0HxrywDkwfHJLNzQUJOrEt8ZLIqxs8", comment = "Google domain verification for qo.ax's Workspace." }
       google_dkim      = { type = "TXT", name = "google._domainkey.penchev.dev", content = "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv60Afjzo+loJIrh8AAw2YCQ9fr3/JCUUUjILXS6Vwrak0Utg5LeHNPuDV6biMvDcSy7iJkjy1ZYqIskYC57y5G78uK1IhQRSlmncBtJJXeEol8eHEEwhB2uR1azxDGW5s8i0JUF9LfLJLpb2n8u/fdboS6TmFI8p39k3nJRO8i1A7m9s07VQilbyqSURcPYdTWrJFwFvga8dDg7OqOogwWny5SQD95vqbDorah0jpof26eiC6EFOg2oJE/fEo5Gwqm/10163+hM6aXdO2KVSbiqL9aRiuSxJF9/NKwhA3DoglcPVpk9a01J8GYa0FxrTYJ6zOJSjTTvRHqC9oUeBZQIDAQAB", comment = "DKIM: Google Workspace's key for @penchev.dev mail." }
       dmarc            = { type = "TXT", name = "_dmarc.penchev.dev", content = "v=DMARC1; p=none", comment = "DMARC: report-only, p=none." }
+
+      # Only the vaultwarden VM's ACME account gets a certificate for the name
+      # (docs/vaultwarden.md, "The certificate").
+      bitwarden_caa = {
+        type    = "CAA"
+        name    = "bitwarden.penchev.dev"
+        data    = { flags = 0, tag = "issue", value = "letsencrypt.org; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/4079749961" }
+        comment = "Let's Encrypt, the vaultwarden VM's ACME account only."
+      }
     },
   )
 }

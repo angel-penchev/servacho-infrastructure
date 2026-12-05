@@ -232,10 +232,15 @@ of waiting for the timer:
 3. Examine the certificate from outside:
    `openssl s_client -connect bitwarden.penchev.dev:443 -servername bitwarden.penchev.dev </dev/null | openssl x509 -noout -issuer -dates`.
 
-A CAA record with an `accounturi` pin for this account comes in a later pull
-request, after the account exists. After that pin, a new ACME account cannot
-get a certificate for the name. Thus a restore must bring back the account
-([Restoring](#restoring)).
+A CAA record pins the name to this ACME account:
+`0 issue "letsencrypt.org; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/4079749961"`
+(`bitwarden_caa` in `tofu/dns/penchev_dev.tf`). No other account and no other
+certificate authority can get a certificate for the name. Thus a restore must
+bring back the account ([Restoring](#restoring)). If the account is lost,
+register a new one on the VM, then change the `accounturi` in a pull request
+before the certificate expires.
+
+To read the pin back: `dig +short CAA bitwarden.penchev.dev @tara.ns.cloudflare.com`.
 
 ## Backup
 
