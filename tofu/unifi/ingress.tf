@@ -1,23 +1,34 @@
-# The ingress VM's Dmz -> Internal policies (docs/ingress.md). Unlike the
-# rest of this module, they are not made in the UI first: the apply creates
-# them from nixos/hosts/ingress/tenants.json.
+# The ingress VM's policies from Dmz to its tenants' zones (docs/ingress.md).
+# Unlike the rest of this module, they are not made in the UI first: the apply
+# creates them from nixos/hosts/ingress/tenants.json.
 
 locals {
   ingress_vm = jsondecode(file("${path.module}/../../nixos/hosts/ingress/vm.json"))
 
   ingress_tenants = jsondecode(file("${path.module}/../../nixos/hosts/ingress/tenants.json"))
 
-  # The networks a tenant's servers may be on: the VM's own, and Internal's
-  # but for Main, Default and UniFi Devices. One added here must be in
-  # Internal, and needs its plane's reservation in ingress_not_servers.
-  # Never Qoax Public Servers: it is in Dmz, and the gateway blocks traffic
-  # between two Dmz networks.
-  ingress_server_networks = [
-    unifi_network.public_servers,
-    unifi_network.private_servers,
-    unifi_network.qoax_community_vps,
-    unifi_network.sugaming_vps,
+  # The networks a tenant's servers may be on, but for the VM's own, each with
+  # its zone, which the tenant's policy opens. One added here needs its
+  # plane's reservation in ingress_not_servers. Never Qoax Public Servers: it
+  # is in Dmz, and the gateway blocks traffic between two Dmz networks. The
+  # zones are names, not ids, so that the checks know them at plan time.
+  ingress_routed_networks = [
+    { network = unifi_network.private_servers, zone = data.unifi_firewall_zone.internal.name },
+    { network = unifi_network.qoax_community_vps, zone = unifi_firewall_zone.qoax.name },
+    { network = unifi_network.sugaming_vps, zone = unifi_firewall_zone.sugaming.name },
   ]
+
+  ingress_zone_ids = {
+    (data.unifi_firewall_zone.internal.name) = data.unifi_firewall_zone.internal.id
+    (unifi_firewall_zone.qoax.name)          = unifi_firewall_zone.qoax.id
+    (unifi_firewall_zone.sugaming.name)      = unifi_firewall_zone.sugaming.id
+  }
+
+  # The VM's own network too: it needs no policy.
+  ingress_server_networks = concat(
+    [unifi_network.public_servers],
+    local.ingress_routed_networks[*].network,
+  )
 
   # Never a tenant's server: the VM, any gateway (the UniFi console) and the
   # infrastructure hosts in clients.tf, which an entry would publish by name.
@@ -53,16 +64,28 @@ locals {
     ]
   ]))
 
-  # Servers on Public Servers share the VM's network, so need no policy.
+  # Servers on Public Servers share the VM's network, so need no policy. A
+  # server on no routed network gets no zone, and ingress_misplaced refuses it.
   ingress_servers = {
     for tenant, t in local.ingress_tenants : tenant => [
       for server in concat(t.https, try(t.http, [])) : {
         address = split(":", server)[0]
         port    = tonumber(split(":", server)[1])
+        zone = one([
+          for n in local.ingress_routed_networks : n.zone
+          if cidrcontains(n.network.subnet, split(":", server)[0])
+        ])
       }
       if !cidrcontains(unifi_network.public_servers.subnet, split(":", server)[0])
     ]
   }
+
+  # A policy has one destination zone, so one tenant's policy cannot reach
+  # two of them.
+  ingress_zone_split = [
+    for tenant, servers in local.ingress_servers : "${tenant}: ${join(", ", distinct(compact(servers[*].zone)))}"
+    if length(distinct(compact(servers[*].zone))) > 1
+  ]
 }
 
 # Only this module knows the networks and reserved hosts, so haproxy.nix
@@ -83,6 +106,11 @@ resource "terraform_data" "ingress_checks" {
       condition     = length(local.ingress_misplaced) == 0
       error_message = "nixos/hosts/ingress/tenants.json (docs/ingress.md): a tenant's servers may be on ${join(", ", local.ingress_server_networks[*].name)}, but not at the VM's own address, a network's gateway or an infrastructure host reserved in tofu/unifi/clients.tf. Refused: ${join("; ", local.ingress_misplaced)}."
     }
+
+    precondition {
+      condition     = length(local.ingress_zone_split) == 0
+      error_message = "nixos/hosts/ingress/tenants.json (docs/ingress.md): the servers of one tenant that need a policy must all be in one zone, because the tenant's policy has one destination zone. Refused: ${join("; ", local.ingress_zone_split)}."
+    }
   }
 }
 
@@ -95,6 +123,7 @@ resource "unifi_firewall_policy" "ingress" {
 
   name                 = "Allow ingress to ${each.key}"
   action               = "ALLOW"
+  enabled              = true
   ip_version           = "IPV4"
   protocol             = "tcp"
   create_allow_respond = true
@@ -107,7 +136,7 @@ resource "unifi_firewall_policy" "ingress" {
   }
 
   destination = {
-    zone_id            = data.unifi_firewall_zone.internal.id
+    zone_id            = local.ingress_zone_ids[coalesce(each.value[0].zone, data.unifi_firewall_zone.internal.name)]
     matching_target    = "IP"
     ips                = sort(distinct(each.value[*].address))
     port_matching_type = "SPECIFIC"
