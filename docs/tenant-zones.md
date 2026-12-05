@@ -29,7 +29,7 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 | `Allow Qoax plane to Proxmox`, `Allow SUGAMING plane to Proxmox` | The tenant's plane, `.15` | Internal, Proxmox `192.168.5.10` | 8006 | The plane's OpenTofu manages its pool through the Proxmox API. The provider has no `ssh` block, so the node's 22 stays closed. SUGAMING has no pipeline yet, but its plane holds its token. |
 | `Allow Qoax plane to Qoax Public Servers` | Qoax, `192.168.10.15` | Dmz, the whole Qoax Public Servers network | 22 | Qoax's plane deploys `qoax-broadcast-srt` (`192.168.12.23`) and installs new VLAN 12 hosts at their DHCP addresses. |
 | `Allow ingress to <tenant>` (`tofu/unifi/ingress.tf`) | Dmz, the ingress VM `192.168.4.16` | The tenant's servers in `nixos/hosts/ingress/tenants.json` | Their ports, 80 and 443 | Public HTTP and HTTPS through the ingress, and HAProxy's health checks ([ingress.md](ingress.md)). Today only `qoax-broadcast` at `192.168.10.24`. |
-| `Allow Main SSH to Qoax`, `… to SUGAMING` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. Each host's own SSH sources decide who gets in. |
+| `Allow Main SSH to Qoax`, `… to SUGAMING` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. The SSH keys on each host decide who gets in. Some hosts also limit the sources to `admin-sources.nix`. Others accept any source, the planes and the k3s nodes among them, so for those the gateway is the only source filter. |
 | `Allow Vpn SSH to Qoax`, `… to SUGAMING` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
 
 The admins' sources are those of `nixos/admin-sources.nix`: Main and the three
@@ -50,7 +50,7 @@ cover Teleport, and no policy names its subnet.
 | An installer on a new VM to the gateway: DHCP, and the DNS server that DHCP gives | A custom zone may reach Gateway. |
 | Plane to the hosts on its VLAN (SSH, the k3s API) | Same VLAN. |
 | Main and Vpn to Qoax Public Servers | Internal and Vpn may reach Dmz. |
-| Operators and Companion to Ontime on `qoax-broadcast` | They use `https://ontime.qo.ax`, through Cloudflare and the ingress, as any outside caller does. Companion uses its secret address there (qoax-infrastructure `docs/qoax-broadcast.md`). No policy opens Ontime's own port, 4001. |
+| Operators and Companion to Ontime on `qoax-broadcast` | They use `https://ontime.qo.ax`, through Cloudflare and the ingress, as any outside caller does. Only the ingress policy above applies. Companion uses its secret address there (qoax-infrastructure `docs/qoax-broadcast.md`). No policy opens Ontime's own port, 4001. |
 | The internet to a tenant | No port forward points into VLAN 10 or 13. A port forward makes its own policy. |
 
 ## What stays blocked
