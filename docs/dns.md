@@ -52,7 +52,8 @@ The provider and `wan-dns` read a Cloudflare API token from the root OpenBao at
 `secret/cloudflare` (`api_token`). Make it in the Cloudflare dashboard, under
 My Profile -> API Tokens -> Create Token -> Custom token:
 
-- **Permissions:** Zone -> DNS -> Edit.
+- **Permissions:** Zone -> DNS -> Edit, and Zone -> Single Redirect -> Edit
+  for the redirects.
 - **Zone Resources:** Include -> Specific zone -> `penchev.dev`.
 - **Client IP Address Filtering** (optional): `46.10.181.183` and
   `87.126.144.74`, servacho's two WANs.
