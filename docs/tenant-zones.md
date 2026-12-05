@@ -31,7 +31,6 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 | `Allow ingress to <tenant>` (`tofu/unifi/ingress.tf`) | Dmz, the ingress VM `192.168.4.16` | The tenant's servers in `nixos/hosts/ingress/tenants.json` | Their ports, 80 and 443 | Public HTTP and HTTPS through the ingress, and HAProxy's health checks ([ingress.md](ingress.md)). Today only `qoax-broadcast` at `192.168.10.24`. |
 | `Allow Main SSH to Qoax`, `… to SUGAMING` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. Each host's own SSH sources decide who gets in. |
 | `Allow Vpn SSH to Qoax`, `… to SUGAMING` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
-| `Allow Main to Ontime`, `Allow Vpn to Ontime` | Main, and the Vpn zone | Qoax, `qoax-broadcast` `192.168.10.24` | 4001 | Ontime, for Bitfocus Companion at the venue (qoax-infrastructure `docs/qoax-broadcast.md`). |
 
 The admins' sources are those of `nixos/admin-sources.nix`: Main and the three
 VPN subnets.
@@ -51,6 +50,7 @@ cover Teleport, and no policy names its subnet.
 | An installer on a new VM to the gateway: DHCP, and the DNS server that DHCP gives | A custom zone may reach Gateway. |
 | Plane to the hosts on its VLAN (SSH, the k3s API) | Same VLAN. |
 | Main and Vpn to Qoax Public Servers | Internal and Vpn may reach Dmz. |
+| Operators and Companion to Ontime on `qoax-broadcast` | They use `https://ontime.qo.ax`, through Cloudflare and the ingress, as any outside caller does. Companion uses its secret address there (qoax-infrastructure `docs/qoax-broadcast.md`). No policy opens Ontime's own port, 4001. |
 | The internet to a tenant | No port forward points into VLAN 10 or 13. A port forward makes its own policy. |
 
 ## What stays blocked
@@ -61,9 +61,9 @@ cover Teleport, and no policy names its subnet.
 - Qoax to SUGAMING, and SUGAMING to Qoax.
 - Tenant to Dmz, except Qoax's plane to Qoax Public Servers on 22.
 - Tenant to IoT, Hotspot and Vpn.
-- Main and Vpn to any tenant port other than 22, and 4001 on
-  `qoax-broadcast`. The k3s nodes admit the API (6443) only from their plane
-  and their own cluster, so no policy opens it.
+- Main and Vpn to any tenant port other than 22, Ontime's 4001 on
+  `qoax-broadcast` included. The k3s nodes admit the API (6443) only from
+  their plane and their own cluster, so no policy opens it.
 - Ping (ICMP) from Main, the VPNs and Proxmox to the tenants. To make sure
   that a VPN works, ping the gateway (`192.168.1.1`) or Proxmox
   (`192.168.5.10`). To make sure that you can reach a tenant host, test its
@@ -101,7 +101,8 @@ A tenant server behind the ingress needs no change here: its entry in
    `https://ontime.qo.ax`.
 5. From Main and from a VPN, open SSH to `192.168.10.15` and
    `192.168.13.15`.
-6. From Main, open `192.168.10.24:4001`.
+6. From Main, run `nc -vz -w 3 192.168.10.24 4001`. It must fail: no policy
+   opens 4001, and Companion uses its secret address on `ontime.qo.ax`.
 7. In the UniFi UI, open Settings → Policy Engine → Zones. Qoax VPS and
    SUGAMING VPS must be out of Internal, and every policy above must be
    enabled.

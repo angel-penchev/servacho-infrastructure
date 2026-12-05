@@ -70,14 +70,6 @@ locals {
       network_ids     = null
     }
   }
-
-  # Ontime on qoax-broadcast, for Bitfocus Companion at the venue
-  # (qoax-infrastructure docs/qoax-broadcast.md). The address is the host's
-  # static one from qoax-infrastructure.
-  qoax_ontime = {
-    address = "192.168.10.24"
-    port    = "4001"
-  }
 }
 
 # The root plane deploys each tenant plane and unseals its OpenBao over SSH
@@ -194,31 +186,5 @@ resource "unifi_firewall_policy" "tenant_admin_ssh" {
     matching_target    = "ANY"
     port_matching_type = "SPECIFIC"
     port               = "22"
-  }
-}
-
-resource "unifi_firewall_policy" "qoax_ontime" {
-  for_each = local.tenant_admin_sources
-
-  name                 = "Allow ${each.value.label} to Ontime"
-  action               = "ALLOW"
-  enabled              = true
-  ip_version           = "IPV4"
-  protocol             = "tcp"
-  create_allow_respond = true
-  logging              = false
-
-  source = {
-    zone_id         = each.value.zone_id
-    matching_target = each.value.matching_target
-    network_ids     = each.value.network_ids
-  }
-
-  destination = {
-    zone_id            = unifi_firewall_zone.qoax.id
-    matching_target    = "IP"
-    ips                = [local.qoax_ontime.address]
-    port_matching_type = "SPECIFIC"
-    port               = local.qoax_ontime.port
   }
 }
