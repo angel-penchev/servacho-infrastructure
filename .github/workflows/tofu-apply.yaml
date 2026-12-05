@@ -41,7 +41,7 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.sha }}
 
       - name: Unseal OpenBao
-        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.12.0
+        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.13.0
         with:
           unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
           vault_addr: ${{ env.VAULT_ADDR }}
@@ -56,7 +56,7 @@ jobs:
           vault_addr: ${{ env.VAULT_ADDR }}
 
       - name: OpenTofu apply
-        uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.12.0
+        uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.13.0
         with:
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}
           branch: ${{ inputs.branch }}
@@ -76,7 +76,7 @@ jobs:
           ref: ${{ inputs.branch }}
 
       - name: Unseal OpenBao
-        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.12.0
+        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.13.0
         with:
           unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
           vault_addr: ${{ env.VAULT_ADDR }}
@@ -91,7 +91,7 @@ jobs:
           vault_addr: ${{ env.VAULT_ADDR }}
 
       - name: OpenTofu apply
-        uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.12.0
+        uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.13.0
         with:
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}
           branch: ${{ inputs.branch }}
