@@ -372,8 +372,8 @@ these proxy hosts:
 
 All of these servers are stopped, so no name became a tenant. The same
 compose file also ran an old Bitwarden server, Ollama, and Mailu's data.
-The live vault and mail are on the DigitalOcean droplet `penchev`
-([vaultwarden.md](vaultwarden.md)).
+The live vault is on the `vaultwarden` VM ([vaultwarden.md](vaultwarden.md)).
+Mail for `penchev.dev` is in qo.ax's Google Workspace.
 
 VM 102 was stopped from 2026-10-08. On 2026-12-04 it was destroyed with
 `qm destroy 102 --purge`, with no backup, because nothing on it was in use.

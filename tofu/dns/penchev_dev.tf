@@ -1,21 +1,12 @@
 locals {
-  droplet_ipv4 = "159.223.120.220"
-  droplet_ipv6 = "2604:a880:400:d0::1b8e:1"
-
-  # The names that point at the DigitalOcean droplet "penchev", with what each
-  # serves there (angel-penchev/personal-server). They move off it with the
-  # droplet's services.
-  droplet_names = {
-    apex       = { name = "penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
-    www        = { name = "www.penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
-    eleggo     = { name = "eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
-    www_eleggo = { name = "www.eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
-  }
-
   penchev_dev_records = merge(
-    { for key, n in local.droplet_names : "${key}_a" => { type = "A", name = n.name, content = local.droplet_ipv4, comment = n.comment } },
-    { for key, n in local.droplet_names : "${key}_aaaa" => { type = "AAAA", name = n.name, content = local.droplet_ipv6, comment = n.comment } },
     {
+      # 192.0.2.1 is a documentation address: Cloudflare answers these names
+      # itself and never connects to it (redirects.tf).
+      apex_a   = { type = "A", name = "penchev.dev", content = "192.0.2.1", ttl = 1, proxied = true, comment = "Redirected to GitHub by Cloudflare (dns/redirects.tf); proxied for the redirect to run." }
+      www_a    = { type = "A", name = "www.penchev.dev", content = "192.0.2.1", ttl = 1, proxied = true, comment = "Redirected to GitHub by Cloudflare (dns/redirects.tf); proxied for the redirect to run." }
+      eleggo_a = { type = "A", name = "eleggo.penchev.dev", content = "192.0.2.1", ttl = 1, proxied = true, comment = "Redirected to GitHub by Cloudflare (dns/redirects.tf); proxied for the redirect to run." }
+
       # servacho forwards no port for either name (unifi/port_forwards.tf).
       mc_a                 = { type = "A", name = "mc.penchev.dev", content = "46.10.181.183", comment = "servacho's WAN1. servacho forwards no port for it." }
       os_homework_ollama_a = { type = "A", name = "os-homework-ollama.penchev.dev", content = "46.10.181.183", comment = "servacho's WAN1. servacho forwards no port for it." }
