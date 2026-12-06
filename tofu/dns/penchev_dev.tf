@@ -8,14 +8,8 @@ locals {
   droplet_names = {
     apex       = { name = "penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
     www        = { name = "www.penchev.dev", comment = "personal-server's site on the DigitalOcean droplet penchev." }
-    api        = { name = "api.penchev.dev", comment = "personal-server's API on the DigitalOcean droplet penchev." }
-    www_api    = { name = "www.api.penchev.dev", comment = "personal-server's API on the DigitalOcean droplet penchev." }
-    admin      = { name = "admin.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
-    www_admin  = { name = "www.admin.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
     eleggo     = { name = "eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
     www_eleggo = { name = "www.eleggo.penchev.dev", comment = "On the DigitalOcean droplet penchev (personal-server)." }
-    email      = { name = "email.penchev.dev", comment = "Mailu's web pages on the DigitalOcean droplet penchev." }
-    www_email  = { name = "www.email.penchev.dev", comment = "Mailu's web pages on the DigitalOcean droplet penchev." }
   }
 
   penchev_dev_records = merge(

@@ -57,7 +57,8 @@ provider "proxmox" {
   insecure  = true
 }
 
-# DNS Edit on penchev.dev in Angel.penchev.tsb@gmail.com's Account (docs/dns.md).
+# DNS Edit and Single Redirect Edit on penchev.dev in Angel.penchev.tsb@gmail.com's
+# Account (docs/dns.md).
 data "vault_kv_secret_v2" "cloudflare" {
   mount = "secret"
   name  = "cloudflare"

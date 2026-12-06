@@ -27,7 +27,7 @@ free plan allows 100 characters in a comment.
 
 | Records | What they are |
 |---|---|
-| `penchev.dev`, `www`, `api`, `admin`, `eleggo`, `email` and their `www.` names, A and AAAA | The DigitalOcean droplet `penchev` (`159.223.120.220`), which runs `angel-penchev/personal-server` and Mailu. They move with the droplet's services |
+| `penchev.dev`, `www`, `eleggo`, `www.eleggo` A and AAAA | The DigitalOcean droplet `penchev` (`159.223.120.220`). Its nginx redirects them to GitHub. They move with the droplet's services |
 | `mc`, `os-homework-ollama` A | servacho's WAN1. The gateway forwards no port for either name |
 | `penchev.dev` MX, SPF, Google site verification, `google._domainkey`, `_dmarc` | Mail in qo.ax's Google Workspace. `_dmarc` is `p=none` |
 | `vpn` A, DNS only, TTL 60 | The StKr WireGuard Server on the gateway, UDP 51820 (`tofu/unifi/vpn.tf`). It follows the WAN (below) |
@@ -52,7 +52,8 @@ The provider and `wan-dns` read a Cloudflare API token from the root OpenBao at
 `secret/cloudflare` (`api_token`). Make it in the Cloudflare dashboard, under
 My Profile -> API Tokens -> Create Token -> Custom token:
 
-- **Permissions:** Zone -> DNS -> Edit.
+- **Permissions:** Zone -> DNS -> Edit, and Zone -> Single Redirect -> Edit
+  for the redirects.
 - **Zone Resources:** Include -> Specific zone -> `penchev.dev`.
 - **Client IP Address Filtering** (optional): `46.10.181.183` and
   `87.126.144.74`, servacho's two WANs.
