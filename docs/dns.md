@@ -27,7 +27,7 @@ free plan allows 100 characters in a comment.
 
 | Records | What they are |
 |---|---|
-| `penchev.dev`, `www`, `eleggo`, `www.eleggo` A and AAAA | The DigitalOcean droplet `penchev` (`159.223.120.220`). Its nginx redirects them to GitHub. They move with the droplet's services |
+| `penchev.dev`, `www`, `eleggo` A, proxied | Redirected by Cloudflare (`tofu/dns/redirects.tf`): `penchev.dev` and `www` to `https://github.com/angel-penchev`, `eleggo` to `https://github.com/braind3d/eleggo`. Every path goes to the same page. The address, `192.0.2.1`, is a documentation address that Cloudflare never connects to. There is no `www.eleggo`: Universal SSL does not cover a name two levels below the zone |
 | `mc`, `os-homework-ollama` A | servacho's WAN1. The gateway forwards no port for either name |
 | `penchev.dev` MX, SPF, Google site verification, `google._domainkey`, `_dmarc` | Mail in qo.ax's Google Workspace. `_dmarc` is `p=none` |
 | `vpn` A, DNS only, TTL 60 | The StKr WireGuard Server on the gateway, UDP 51820 (`tofu/unifi/vpn.tf`). It follows the WAN (below) |
