@@ -24,6 +24,14 @@ Addresses inside an organisation's VLAN other than its plane's are that
 organisation's to allocate, in its own infrastructure repository (Qoax
 Community's are in qoax-community/qoax-infrastructure).
 
+Each organisation's VLAN is in a UniFi firewall zone of its own (`Qoax`,
+`SUGAMING`). The gateway blocks it from every other network, except for the
+flows in [tenant-zones.md](tenant-zones.md): the root plane's SSH to it, its
+plane's access to the Proxmox API, and the admins' SSH. A new
+organisation's VLAN gets a zone of its own in `tofu/unifi/tenants.tf` and an
+entry in `local.tenant_zones` there, which gives it the same policies.
+Otherwise the VLAN stays in Internal, open to every other Internal network.
+
 ## Who owns what
 
 | | servacho-infrastructure (this repository) | The organisation's repository |
@@ -47,7 +55,7 @@ what creating VMs in its pool takes, each right on one path:
 
 Qoax also has VLAN 12, Qoax Public Servers, in the Dmz zone, for
 its hosts that take a port forward. Proxmox cannot stop one VM from having a
-card on both of its VLANs, which would join Dmz to Internal past the gateway.
+card on both of its VLANs, which would join Dmz to the Qoax zone past the gateway.
 Qoax's VMs come from infrastructure-reusables' `nixos-vm`, which gives a VM
 one card. qoax-infrastructure has to check that no VM gets two
 (qoax-community/qoax-infrastructure#46).
