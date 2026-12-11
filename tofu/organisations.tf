@@ -56,8 +56,8 @@ module "qoax_community" {
   name = "Qoax"
   vlan = 10
   # Qoax Public Servers, in Dmz, for its hosts that take a port forward from
-  # the internet. A VM with cards on both VLANs would join Dmz to Internal past
-  # the gateway, and Proxmox cannot refuse it. Qoax's VMs come from nixos-vm,
+  # the internet. A VM with cards on both VLANs would join Dmz to the Qoax zone
+  # past the gateway, and Proxmox cannot refuse it. Qoax's VMs come from nixos-vm,
   # which has one card; qoax-infrastructure has to check the rest
   # (qoax-community/qoax-infrastructure#46).
   extra_vlans = [12]

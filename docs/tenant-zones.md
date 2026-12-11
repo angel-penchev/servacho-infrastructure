@@ -103,29 +103,30 @@ A tenant server behind the ingress needs no change here: its entry in
 
 ## Verification after an apply that changes the zones
 
-Steps 1 to 6 also check a rollback. Steps 7 to 9 apply only while the
-tenant zones exist.
+Do all steps but 6 directly after the apply. Step 6 waits for the next pull
+request. Steps 1 to 6 also check a rollback. Steps 7 to 9 apply only while
+the tenant zones exist.
 
-1. Read the plan of the next pull request in this repository. The plan
-   workflow runs only on a pull request. The plan must show no changes in
-   `module.unifi`. A policy the controller paused shows as
-   `enabled = false -> true`.
-2. Run the `Unseal the management planes` workflow by hand. The step in the
+1. Run the `Unseal the management planes` workflow by hand. The step in the
    apply runs before the apply, so it does not test the new policies. Both
    lines must say `unsealed`.
-3. From the Qoax plane (`192.168.10.15`) and from the SUGAMING plane
+2. From the Qoax plane (`192.168.10.15`) and from the SUGAMING plane
    (`192.168.13.15`), run
    `curl -sk -o /dev/null -w '%{http_code}\n' https://192.168.5.10:8006/`.
    Each must print `200`. The next plan in qoax-community/qoax-infrastructure
    must refresh its VMs.
-4. From the Qoax plane, run `nc -vz -w 3 192.168.12.23 22`
+3. From the Qoax plane, run `nc -vz -w 3 192.168.12.23 22`
    (`qoax-broadcast-srt`). It must succeed.
-5. From Main or a VPN, read the ingress VM's exporter:
+4. From Main or a VPN, read the ingress VM's exporter:
    `curl -s http://192.168.4.16:8405/metrics | grep haproxy_server_status`.
    Every server must have `state="UP"` at `1`. Then open
    `https://ontime.qo.ax`.
-6. From Main and from a VPN, open SSH to `192.168.10.15` and
+5. From Main and from a VPN, open SSH to `192.168.10.15` and
    `192.168.13.15`.
+6. Read the plan of the next pull request in this repository. The plan
+   workflow runs only on a pull request. The plan must show no changes in
+   `module.unifi` other than the pull request's own. A policy the controller
+   paused shows as `enabled = false -> true`.
 7. From the Qoax plane, run `nc -vz -w 3 192.168.5.10 22` and
    `nc -vz -w 3 192.168.5.15 22`. Both must fail: the gateway blocks a
    tenant from the SSH of Proxmox and of the root plane.
@@ -145,21 +146,25 @@ works whatever the tenant policies do.
   [Adding a flow](#adding-a-flow)) and merge it.
 - **Everything must go back at once.**
   1. In the UniFi UI, from Main, open Settings → Policy Engine → Zones.
-  2. Edit the `Qoax` zone, and move Qoax VPS back to Internal. Do the same
-     for `SUGAMING` and SUGAMING VPS.
-  3. Edit each `Allow ingress to <tenant>` policy whose destination zone is
-     `Qoax` or `SUGAMING`. Set its destination zone back to Internal, and
-     make sure that the policy is enabled. The revert removes its
-     `enabled = true`, so the revert's plan does not show a paused policy.
+  2. Edit each tenant zone that exists (`Qoax`, `SUGAMING`), and move its
+     network (Qoax VPS, SUGAMING VPS) back to Internal. After an apply that
+     stopped partway, only one zone can exist.
+  3. Edit each `Allow ingress to <tenant>` policy for a server on VLAN 10 or
+     13. If its destination zone is not Internal, set it back to Internal.
+     Make sure that the policy is enabled, also when its zone is already
+     Internal: the controller can pause a policy when a network changes
+     zone. The revert removes its `enabled = true`, so the revert's plan
+     does not show a paused policy.
   4. Revert the pull request that made the zones, and merge the revert. Its
-     plan must delete the two zones and their policies. It shows no change
-     to the ingress policies, because step 3 set their zones already. Steps
-     2 and 3 come first because the controller's behaviour is not known
-     when it deletes a zone that still holds a network.
+     plan must delete the zones and the policies that the apply made. It
+     shows no change to the ingress policies, because step 3 set their
+     zones already. Steps 2 and 3 come first because the controller's
+     behaviour is not known when it deletes a zone that still holds a
+     network.
   5. Run steps 1 to 6 of the verification above. Then, in the UniFi UI,
      make sure that Qoax VPS and SUGAMING VPS are in Internal, that the
      `Qoax` and `SUGAMING` zones are gone, and that each ingress policy from
-     step 3 is enabled with its earlier sources and ports.
+     step 3 is enabled with its earlier source, destinations and ports.
   6. Port 4001 on `qoax-broadcast` is open again to Main and the VPNs, until
      qoax-infrastructure removes its host rule
      (`nixos/hosts/qoax-broadcast/ontime.nix`).

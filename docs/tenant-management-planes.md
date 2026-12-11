@@ -30,11 +30,11 @@ flows in [tenant-zones.md](tenant-zones.md): the root plane's SSH to it, its
 plane's access to the Proxmox API, and the admins' SSH. A new
 organisation's VLAN gets a zone of its own in `tofu/unifi/tenants.tf` and an
 entry in `local.tenant_zones` there, which gives it the same policies.
+Otherwise the VLAN stays in Internal, open to every other Internal network.
 Before its servers can go behind the ingress, the VLAN also needs an entry
 in `ingress_routed_networks` and in `ingress_zone_ids` in
 `tofu/unifi/ingress.tf`, and its plane's reservation in
-`ingress_not_servers`. Otherwise the VLAN stays in Internal, open to every
-other Internal network.
+`ingress_not_servers`.
 
 ## Who owns what
 
