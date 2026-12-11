@@ -165,8 +165,8 @@ works whatever the tenant policies do.
      verification above. In the UniFi UI, make sure at the same time that
      Qoax VPS and SUGAMING VPS are in Internal, that the `Qoax` and
      `SUGAMING` zones are gone, and that each ingress policy from step 3 is
-     enabled with its earlier source, destinations and ports. Do step 6 when
-     the next pull request comes.
+     enabled with its earlier source, destinations and ports. Do step 6 of
+     the verification when the next pull request comes.
   6. Port 4001 on `qoax-broadcast` is open again to Main and the VPNs, until
      qoax-infrastructure removes its host rule
      (`nixos/hosts/qoax-broadcast/ontime.nix`).
