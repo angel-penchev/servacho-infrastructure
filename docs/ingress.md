@@ -60,10 +60,9 @@ Cloudflare's proxy. The owner's password vault, `vaultwarden` on
     the per-address tables, when a flood from many addresses fills them,
     up to about 25 MB more per worker;
   - per source address, 80 and 443 together: 256 connections at once, and
-    1,000 new ones in 10 s. The gateway, which all of NAT loopback comes
-    from, and Cloudflare's ranges (`cloudflare-ipv4.txt`), one address of
-    which carries a tenant's whole audience, may hold 1,024 at once, at any
-    rate;
+    1,000 new ones in 10 s. Cloudflare's ranges (`cloudflare-ipv4.txt`),
+    one address of which carries a tenant's whole audience, may hold 1,024
+    at once, at any rate;
   - at most 64 at once on 80 from an ordinary address, so that a few
     addresses can't fill 80 and stop every tenant's ACME challenges;
   - a connection over a per-address limit is closed before HAProxy reads
@@ -241,7 +240,7 @@ admits the other ports:
 
 | Port | From |
 |---|---|
-| 80, 443 | Any address outside the private ranges, which is what the forward delivers, and the gateway's own, `192.168.4.1`, which NAT loopback uses. No other private address. |
+| 80, 443 | Any address outside the private ranges, which is what the forward delivers, and the networks in `nixos/admin-sources.nix`. NAT loopback keeps the client's own address: a device on Main or a VPN that opens a tenant's name arrives from that address, not from the gateway. No other private address. |
 | 22; 8405, HAProxy's Prometheus exporter at `/metrics` | The root plane (`192.168.5.15`), which deploys the VM, and the networks in `nixos/admin-sources.nix`: Main (`192.168.2.0/24`) and the Teleport, OpenVPN and WireGuard subnets (`192.168.7.0/24` to `192.168.9.0/24`) |
 
 The evaluation fails if the SSH list leaves out `192.168.5.15`
@@ -345,8 +344,9 @@ elsewhere never reaches the VM. Scanners on the internet also test the second
 and third points: their connections without a known name show `<NOSRV>` in
 the log, with `SC` on 443 and `404` on 80.
 
-A test from the VPN, or from the LAN to the WAN address, does not work: the
-VM's firewall drops a private source other than the gateway.
+A test from Main or the VPN to the WAN address works, and the log shows the
+device's private address. A test from another private network, such as
+Public Servers, does not work: the VM's firewall drops that source.
 
 ## The old proxy at 192.168.5.58
 
