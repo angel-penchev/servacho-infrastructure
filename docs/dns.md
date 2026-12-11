@@ -27,10 +27,12 @@ free plan allows 100 characters in a comment.
 
 | Records | What they are |
 |---|---|
-| `penchev.dev`, `www`, `api`, `admin`, `eleggo`, `bitwarden`, `email` and their `www.` names, A and AAAA | The DigitalOcean droplet `penchev` (`159.223.120.220`), which runs `angel-penchev/personal-server`, Vaultwarden and Mailu. They move with the droplet's services |
+| `penchev.dev`, `www`, `eleggo` A, proxied | Redirected by Cloudflare (`tofu/dns/redirects.tf`): `penchev.dev` and `www` to `https://github.com/angel-penchev`, `eleggo` to `https://github.com/braind3d/eleggo`. Every path goes to the same page. The address, `192.0.2.1`, is a documentation address that Cloudflare never connects to. There is no `www.eleggo`: Universal SSL does not cover a name two levels below the zone |
 | `mc`, `os-homework-ollama` A | servacho's WAN1. The gateway forwards no port for either name |
 | `penchev.dev` MX, SPF, Google site verification, `google._domainkey`, `_dmarc` | Mail in qo.ax's Google Workspace. `_dmarc` is `p=none` |
 | `vpn` A, DNS only, TTL 60 | The StKr WireGuard Server on the gateway, UDP 51820 (`tofu/unifi/vpn.tf`). It follows the WAN (below) |
+| `bitwarden` CAA | `issue` for Let's Encrypt, pinned to the vaultwarden VM's ACME account ([vaultwarden.md](vaultwarden.md#the-certificate)) |
+| `bitwarden` A, DNS only, TTL 60 | Vaultwarden on the `vaultwarden` VM, through the ingress VM ([vaultwarden.md](vaultwarden.md)). It follows the WAN (below). It has no AAAA record and no `www.` name |
 
 ## Records that follow the WAN
 
@@ -50,7 +52,8 @@ The provider and `wan-dns` read a Cloudflare API token from the root OpenBao at
 `secret/cloudflare` (`api_token`). Make it in the Cloudflare dashboard, under
 My Profile -> API Tokens -> Create Token -> Custom token:
 
-- **Permissions:** Zone -> DNS -> Edit.
+- **Permissions:** Zone -> DNS -> Edit, and Zone -> Single Redirect -> Edit
+  for the redirects.
 - **Zone Resources:** Include -> Specific zone -> `penchev.dev`.
 - **Client IP Address Filtering** (optional): `46.10.181.183` and
   `87.126.144.74`, servacho's two WANs.

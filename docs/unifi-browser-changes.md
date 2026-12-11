@@ -8,6 +8,33 @@ Changes were made through the user's authenticated Chrome session against the co
 
 ---
 
+## Session 2026-12-04: VM 102's client removed
+
+Made from the user's Chrome session through the controller's REST API, after VM 102 (`penchev.dev`, the old proxy at `192.168.5.58`) was destroyed on Servacho-Gosho ([ingress.md](ingress.md#the-old-proxy-at-19216855858)). `rest/user` was read before and after.
+
+| Object | Change |
+|---|---|
+| Client `b878483c-c5a3-4bdf-a40d-a61ced267477` (`bc:24:11:47:55:4e`, hostname `penchev-dev-server`, last IP `192.168.5.59`, no fixed IP) | Forgotten: `POST cmd/stamgr` `{"cmd": "forget-sta"}`, `rc` `ok`. `rest/user` no longer has the MAC. |
+
+**Code.** No change. `clients.tf` never declared this client.
+
+---
+
+## Session 2026-12-04: the vaultwarden VM's reservation
+
+Made from the user's Chrome session through the controller's REST API, as a read-modify-write of the client, in the same shape as the ingress VM's reservation. Read back over the same endpoint. Before the write, no other client had `192.168.4.21` as its fixed IP or its last IP.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Client `d1cf680a-002c-4817-95fa-896841893a5b` (`bc:24:11:d4:96:e8`, hostname `nixos`, VM 4021) | `name` | unset | `vaultwarden` |
+| same | `use_fixedip`, `fixed_ip` | `false`, unset | `true`, `192.168.4.21` |
+
+The reservation sets no `network_id`: the controller takes the network from the address.
+
+**Code.** `clients.tf` declares `unifi_client.vaultwarden`, with the address from `nixos/hosts/vaultwarden/vm.json`. `tofu/imports_unifi.tf` adopts the client by MAC. The expected plan is 1 to import and no change.
+
+---
+
 ## Session 2026-11-30: the ingress VM's reservation and its 80/443 forward
 
 Made from the user's Chrome session through the controller's REST API, as a read-modify-write of the client and a create of the forward in the shape the UI gives "All WANs" (the `Unity Intercom TSL tally` forward). Both were read back over the same endpoints. Each write needs the `X-Csrf-Token` header, which UniFi OS sends as `x-updated-csrf-token` or `x-csrf-token` on a GET.

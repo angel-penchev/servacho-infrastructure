@@ -1,7 +1,8 @@
 # The networks administrators open SSH connections from, for
-# servacho.ssh.sources. A host adds its deployer to the list. If one of
-# these networks changes in UniFi, change this list too. Otherwise
-# administrators lose SSH to each host that uses the list.
+# servacho.ssh.sources. A host adds its deployer to the list. The ingress VM
+# also admits these networks to 80 and 443. If one of these networks changes
+# in UniFi, change this list too. Otherwise administrators lose SSH to each
+# host that uses the list, and their devices lose the tenants' names.
 [
   # Main (tofu/unifi/networks.tf).
   "192.168.2.0/24"

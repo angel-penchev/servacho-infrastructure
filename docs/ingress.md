@@ -24,7 +24,8 @@ adding one is a pull request.
 | TCP 80 and 443 on all WANs → `192.168.4.16` | `unifi_port_forward.ingress`, `tofu/unifi/port_forwards.tf` ([The forward](#the-forward)) | the controller first, then tofu |
 
 The forward sends the home's 80 and 443 to the VM. Before it, nothing served
-them from the time `192.168.5.58` was shut down (below). The first tenant is Qoax's `qoax-broadcast`, its host for event
+them from the time `192.168.5.58` was shut down
+([The old proxy](#the-old-proxy-at-19216855858)). The first tenant is Qoax's `qoax-broadcast`, its host for event
 services on `192.168.10.24`. It serves Ontime at `ontime.qo.ax`, behind
 Cloudflare's proxy. The owner's password vault, `vaultwarden` on
 `192.168.4.21`, is a tenant for `bitwarden.penchev.dev`
@@ -59,10 +60,9 @@ Cloudflare's proxy. The owner's password vault, `vaultwarden` on
     the per-address tables, when a flood from many addresses fills them,
     up to about 25 MB more per worker;
   - per source address, 80 and 443 together: 256 connections at once, and
-    1,000 new ones in 10 s. The gateway, which all of NAT loopback comes
-    from, and Cloudflare's ranges (`cloudflare-ipv4.txt`), one address of
-    which carries a tenant's whole audience, may hold 1,024 at once, at any
-    rate;
+    1,000 new ones in 10 s. Cloudflare's ranges (`cloudflare-ipv4.txt`),
+    one address of which carries a tenant's whole audience, may hold 1,024
+    at once, at any rate;
   - at most 64 at once on 80 from an ordinary address, so that a few
     addresses can't fill 80 and stop every tenant's ACME challenges;
   - a connection over a per-address limit is closed before HAProxy reads
@@ -244,7 +244,7 @@ admits the other ports:
 
 | Port | From |
 |---|---|
-| 80, 443 | Any address outside the private ranges, which is what the forward delivers, and the gateway's own, `192.168.4.1`, which NAT loopback uses. No other private address. |
+| 80, 443 | Any address outside the private ranges, which is what the forward delivers, and the networks in `nixos/admin-sources.nix`. NAT loopback keeps the client's own address: a device on Main or a VPN that opens a tenant's name arrives from that address, not from the gateway. No other private address. |
 | 22; 8405, HAProxy's Prometheus exporter at `/metrics` | The root plane (`192.168.5.15`), which deploys the VM, and the networks in `nixos/admin-sources.nix`: Main (`192.168.2.0/24`) and the Teleport, OpenVPN and WireGuard subnets (`192.168.7.0/24` to `192.168.9.0/24`) |
 
 The evaluation fails if the SSH list leaves out `192.168.5.15`
@@ -339,47 +339,52 @@ Check from outside the home, for example from a phone on mobile data:
 - a tenant's name on 443 reaches its server;
 - an unknown name, or the bare address, is closed;
 - port 80 answers a known name, and gives a 404 for an unknown one;
-- HAProxy's log shows the phone's address, not the gateway's.
+- HAProxy's log ([Logs](#logs)) shows a public address, not the gateway's
+  `192.168.4.1`.
 
-A test from the VPN does not work: the VM's firewall drops a private source
-other than the gateway.
+For a name behind Cloudflare's proxy, such as `ontime.qo.ax`, the log shows
+the address of a Cloudflare edge server, not the phone's. Check that the
+name's DNS record points at the home before the test: a name that points
+elsewhere never reaches the VM. Scanners on the internet also test the second
+and third points: their connections without a known name show `<NOSRV>` in
+the log, with `SC` on 443 and `404` on 80.
 
-## Still to do by hand
+A test from Main or the VPN to the WAN address works, and the log shows the
+device's private address. A test from another private network, such as
+Public Servers, does not work: the VM's firewall drops that source.
 
-The steps below need the controller or the Proxmox host.
+## The old proxy at 192.168.5.58
 
-### What 192.168.5.58 was
+Before the VM, the internet's 80 and 443 went to `192.168.5.58`. This was
+VM 102, `penchev.dev` (hostname `penchev-dev-server`, MAC
+`bc:24:11:47:55:4e`), an Ubuntu guest of Servacho-Gosho on Private Servers.
+It got its address from DHCP, so the address changed: it was
+`192.168.5.102` before the controller's factory reset, `192.168.5.58` in
+September 2026 (its log shows it on 2026-09-06 and 2026-09-12), and
+`192.168.5.59` after that. The forward stayed on `192.168.5.58`, so it
+reached nothing after the change.
 
-The internet's 80 and 443 used to go to `192.168.5.58`, which ran Nginx Proxy
-Manager for some self-hosted services. It is shut down, and nothing records it
-yet. Before the controller's factory reset the same ports went to
-`192.168.5.102`, "Personal Server Nginx Proxy Manager". Record here:
+It ran Nginx Proxy Manager in Docker, from `/home/tsb/personal-server`, with
+these proxy hosts:
 
-1. Its client entry on the controller: its MAC and its name. The forward
-   that sent it 80 and 443 is gone (it last pointed at soki, and was removed
-   with soki's forwards), so the client entry and the drift report are what
-   is left (`docs/unifi-manual-vs-tofu.md`, *NGINX Server*).
-2. Whether it is a Proxmox guest. A MAC that starts with `bc:24:11` is one.
-   Match it against the guests on Servacho-Gosho:
+| Name | Server |
+|---|---|
+| `emergencynow.samuil.me` | `192.168.5.157:3000` (VM 103) |
+| `statearchivemock.samuil.me` | `192.168.5.157:3001` (VM 103) |
+| `fmicodes.com` | `192.168.5.200:5001` (VM 200) |
+| `intercom.fmicodes.com` | `192.168.5.215:3000` (VM 215) |
+| `api.intercom.fmicodes.com` | `192.168.5.215:8000` (VM 215) |
 
-   ```bash
-   grep -il '<mac>' /etc/pve/qemu-server/*.conf /etc/pve/lxc/*.conf
-   ```
+All of these servers are stopped, so no name became a tenant. The same
+compose file also ran an old Bitwarden server, Ollama, and Mailu's data.
+The live vault is on the `vaultwarden` VM ([vaultwarden.md](vaultwarden.md)).
+Mail for `penchev.dev` is in qo.ax's Google Workspace.
 
-3. The names it served and the servers it sent them to. Two places show
-   them: Nginx Proxy Manager's configuration on its disk, and the DNS records
-   that point at the home's lines. Those names can't be reached from outside
-   while it is off. Any that should come back becomes a tenant.
-4. If it is a guest, its memory.
-
-### Removing the machine at 192.168.5.58
-
-In a pull request of its own that updates this file:
-
-1. Keep the machine, or a backup of it, for a few weeks, in case a service it
-   fronted is missed.
-2. Then remove it, and if it is a guest of the host, record the memory it
-   frees.
+VM 102 was stopped from 2026-10-08. On 2026-12-04 it was destroyed with
+`qm destroy 102 --purge`, with no backup, because nothing on it was in use.
+This freed 4 GiB of memory and its 70 GiB thin disk. Its client entry on the
+controller was removed with it
+([unifi-browser-changes.md](unifi-browser-changes.md)).
 
 ## Known gaps
 

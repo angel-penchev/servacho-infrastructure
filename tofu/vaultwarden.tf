@@ -18,7 +18,7 @@ data "vault_kv_secret_v2" "vaultwarden" {
 # VM id rule as for the planes: VLAN 4 followed by the zero-padded last octet.
 # Vaultwarden, nginx and a nightly restic run fit in what ingress has.
 module "vaultwarden" {
-  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.12.0"
+  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.13.0"
 
   name             = "vaultwarden"
   node_name        = "Servacho-Gosho"

@@ -5,7 +5,7 @@ locals {
 }
 
 module "records" {
-  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/cloudflare-dns?ref=v0.12.0"
+  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/cloudflare-dns?ref=v0.13.0"
 
   zone_ids    = local.zone_ids
   default_ttl = 3600

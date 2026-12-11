@@ -5,9 +5,9 @@ It runs [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a server
 for the Bitwarden clients, at `https://bitwarden.penchev.dev`. nginx on the VM
 ends TLS. A nightly restic run copies a consistent backup to Cloudflare R2.
 
-The vault moves here later from the DigitalOcean droplet `penchev`. Until that
-cut-over, `bitwarden.penchev.dev` points at the droplet
-([dns.md](dns.md)), and this VM serves an empty vault that nobody uses.
+`bitwarden.penchev.dev` is an A record that follows the home's active WAN
+([dns.md](dns.md)). The vault came here from the DigitalOcean droplet
+`penchev`.
 
 | Piece | Where | Managed by |
 |---|---|---|
@@ -19,8 +19,8 @@ cut-over, `bitwarden.penchev.dev` points at the droplet
 | The TLS certificate and the ACME account | `/var/lib/acme` on the VM | NixOS's `security.acme` |
 | The R2 keys and the restic password | `secret/vaultwarden` in the root OpenBao, and `/var/lib/secrets/vaultwarden/` on the VM ([Secrets](#secrets)) | by hand. tofu copies them at install only |
 | The off-site backup | R2 bucket `penchev-vaultwarden-backup`, restic repository `98c7059ba7` | restic on the VM |
-| `bitwarden.penchev.dev` and `www.bitwarden.penchev.dev` | `tofu/dns/penchev_dev.tf`, still the droplet's address | tofu. They change at cut-over |
-| The reservation of `192.168.4.21` | none yet ([Known gaps](#known-gaps)) | the controller first, then tofu |
+| `bitwarden.penchev.dev`, an A record with a TTL of 60 s | `tofu/dns/follows_wan.tf` | tofu creates it. `wan-dns` keeps it on the active WAN |
+| The reservation of `192.168.4.21` | `unifi_client.vaultwarden`, `tofu/unifi/clients.tf` | the controller first, then tofu |
 
 ## How traffic flows
 
@@ -46,8 +46,7 @@ ingress instead (below).
 - **The client's address:** nginx puts it in `X-Real-IP`, which Vaultwarden
   uses for its logs and its limits per address.
 
-`www.bitwarden.penchev.dev` is in DNS, but not in the tenant's `names`. The
-ingress closes connections for it.
+`www.bitwarden.penchev.dev` is not in DNS.
 
 ## The firewall
 
@@ -205,8 +204,8 @@ nginx uses a Let's Encrypt certificate for `bitwarden.penchev.dev`. NixOS's
 `security.acme` gets it with lego, through HTTP-01 on port 80, through the
 ingress. The ACME account has no email address.
 
-**Before the cut-over, the order fails.** The name still points at the
-droplet, so Let's Encrypt cannot reach this VM. This is expected:
+**While the name does not point at this VM, the order fails.** Let's
+Encrypt cannot reach the VM. This is expected:
 
 - NixOS puts a self-signed certificate in place first, so nginx starts.
 - The first order that fails exits with code 10.
@@ -217,15 +216,14 @@ droplet, so Let's Encrypt cannot reach this VM. This is expected:
   account exists after the first boot, and the nightly backup holds it.
 - `acme-renew-bitwarden.penchev.dev.timer` tries again each day.
 
-To test the VM through the ingress before the cut-over, from outside the
-home:
+To test the VM through the ingress without DNS, from outside the home:
 
 ```bash
 curl -k --resolve bitwarden.penchev.dev:443:<the line address> https://bitwarden.penchev.dev/alive
 ```
 
-**After the cut-over,** get the certificate at once instead of waiting for
-the timer:
+**When the name points at this VM,** get the certificate at once instead
+of waiting for the timer:
 
 1. Run `systemctl start acme-order-renew-bitwarden.penchev.dev.service`.
 2. Make sure that `/var/lib/acme/bitwarden.penchev.dev/acme-success` exists.
@@ -234,10 +232,15 @@ the timer:
 3. Examine the certificate from outside:
    `openssl s_client -connect bitwarden.penchev.dev:443 -servername bitwarden.penchev.dev </dev/null | openssl x509 -noout -issuer -dates`.
 
-A CAA record with an `accounturi` pin for this account comes in a later pull
-request, after the account exists. After that pin, a new ACME account cannot
-get a certificate for the name. Thus a restore must bring back the account
-([Restoring](#restoring)).
+A CAA record pins the name to this ACME account:
+`0 issue "letsencrypt.org; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/4079749961"`
+(`bitwarden_caa` in `tofu/dns/penchev_dev.tf`). No other account and no other
+certificate authority can get a certificate for the name. Thus a restore must
+bring back the account ([Restoring](#restoring)). If the account is lost,
+register a new one on the VM, then change the `accounturi` in a pull request
+before the certificate expires.
+
+To read the pin back: `dig +short CAA bitwarden.penchev.dev @tara.ns.cloudflare.com`.
 
 ## Backup
 
@@ -398,10 +401,6 @@ Never reinstall to rotate a secret ([Rotating a secret](#rotating-a-secret)).
 
 - **One VM on one host.** It fails with the host. The backup is off-site, so
   the vault survives a lost host, but a restore needs a new VM.
-- **No reservation for `192.168.4.21` yet.** Public Servers' DHCP hands out
-  `.6`–`.254`, so it can give `.21` to another machine. A later pull request
-  imports the reservation after it is made on the controller, as for
-  ingress ([ingress.md, "The reservation"](ingress.md#the-reservation)).
 - **The PROXY header is trusted by address.** With the Proxmox firewall off,
   root on another VM on VLAN 4 (os-tues has student shells) can take
   `192.168.4.16` by ARP spoofing. It can then forge clients' addresses,

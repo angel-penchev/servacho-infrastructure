@@ -10,5 +10,10 @@ locals {
     # only: Cloudflare's proxy doesn't carry UDP. The server listens on WAN1
     # only, so while WAN2 is active the name leads to no WireGuard server.
     "penchev.dev/vpn" = { name = "vpn.penchev.dev", ttl = 60, comment = "StKr WireGuard Server on the servacho gateway; UDP 51820, WAN1 only." }
+
+    # The owner's vault, through the ingress VM (docs/vaultwarden.md). The
+    # gateway forwards 80 and 443 on both WANs (unifi/port_forwards.tf). No
+    # AAAA: a port forward is IPv4 only.
+    "penchev.dev/bitwarden" = { name = "bitwarden.penchev.dev", ttl = 60, comment = "Vaultwarden on VM 4021, through the ingress VM." }
   }
 }
