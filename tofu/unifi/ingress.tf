@@ -1,6 +1,6 @@
 # The ingress VM's policies from Dmz to its tenants' zones (docs/ingress.md).
-# Unlike the rest of this module, they are not made in the UI first: the apply
-# creates them from nixos/hosts/ingress/tenants.json.
+# They are not made in the UI first: the apply creates them from
+# nixos/hosts/ingress/tenants.json.
 
 locals {
   ingress_vm = jsondecode(file("${path.module}/../../nixos/hosts/ingress/vm.json"))
