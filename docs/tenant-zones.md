@@ -113,8 +113,7 @@ the tenant zones exist.
 2. From the Qoax plane (`192.168.10.15`) and from the SUGAMING plane
    (`192.168.13.15`), run
    `curl -sk -o /dev/null -w '%{http_code}\n' https://192.168.5.10:8006/`.
-   Each must print `200`. The next plan in qoax-community/qoax-infrastructure
-   must refresh its VMs.
+   Each must print `200`.
 3. From the Qoax plane, run `nc -vz -w 3 192.168.12.23 22`
    (`qoax-broadcast-srt`). It must succeed.
 4. From Main or a VPN, read the ingress VM's exporter:
@@ -126,7 +125,8 @@ the tenant zones exist.
 6. Read the plan of the next pull request in this repository. The plan
    workflow runs only on a pull request. The plan must show no changes in
    `module.unifi` other than the pull request's own. A policy the controller
-   paused shows as `enabled = false -> true`.
+   paused shows as `enabled = false -> true`. The next plan in
+   qoax-community/qoax-infrastructure must refresh its VMs.
 7. From the Qoax plane, run `nc -vz -w 3 192.168.5.10 22` and
    `nc -vz -w 3 192.168.5.15 22`. Both must fail: the gateway blocks a
    tenant from the SSH of Proxmox and of the root plane.
@@ -161,10 +161,12 @@ works whatever the tenant policies do.
      zones already. Steps 2 and 3 come first because the controller's
      behaviour is not known when it deletes a zone that still holds a
      network.
-  5. Run steps 1 to 6 of the verification above. Then, in the UniFi UI,
-     make sure that Qoax VPS and SUGAMING VPS are in Internal, that the
-     `Qoax` and `SUGAMING` zones are gone, and that each ingress policy from
-     step 3 is enabled with its earlier source, destinations and ports.
+  5. Directly after the revert's apply, run steps 1 to 5 of the
+     verification above. In the UniFi UI, make sure at the same time that
+     Qoax VPS and SUGAMING VPS are in Internal, that the `Qoax` and
+     `SUGAMING` zones are gone, and that each ingress policy from step 3 is
+     enabled with its earlier source, destinations and ports. Do step 6 when
+     the next pull request comes.
   6. Port 4001 on `qoax-broadcast` is open again to Main and the VPNs, until
      qoax-infrastructure removes its host rule
      (`nixos/hosts/qoax-broadcast/ontime.nix`).
