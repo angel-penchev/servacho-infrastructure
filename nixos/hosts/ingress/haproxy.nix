@@ -194,7 +194,6 @@ let
   # These lines must come before any tcp-request content, http-request or
   # use_backend line, or haproxy -c -dW fails the build.
   perAddressLimits = lib.concatStringsSep "\n  " [
-    "acl shared-address src ${vm.gateway}"
     "acl shared-address src -f ${./cloudflare-ipv4.txt}"
     "tcp-request connection track-sc0 src table per-address"
     "tcp-request connection reject if { sc0_conn_cur gt 1024 }"

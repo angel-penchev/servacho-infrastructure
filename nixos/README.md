@@ -16,7 +16,7 @@ repository, not here.
 | `hosts/ingress/` | The VM that routes the internet's 80 and 443 to each tenant by name, installed and deployed by `tofu/ingress.tf` at the address in `vm.json`: HAProxy built from `tenants.json`, which the flake's `ingress-haproxy` check validates (see [docs/ingress.md](../docs/ingress.md)) |
 | `hosts/vaultwarden/` | The owner's password vault, installed and deployed by `tofu/vaultwarden.tf` at the address in `vm.json`: Vaultwarden behind nginx, ACME, and a nightly restic backup to R2 (see [docs/vaultwarden.md](../docs/vaultwarden.md)) |
 | `images/installer.nix` | The installer ISO an organisation's plane boots from an empty disk, letting the root plane in with its deploy key |
-| `admin-sources.nix` | The networks administrators open SSH connections from, for a host's `servacho.ssh.sources` |
+| `admin-sources.nix` | The networks administrators open SSH connections from, for a host's `servacho.ssh.sources`. The ingress VM also admits them to 80 and 443. |
 
 ## SSH sources
 
