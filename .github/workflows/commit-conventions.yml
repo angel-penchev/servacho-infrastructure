@@ -40,4 +40,4 @@ jobs:
           fetch-depth: 0
 
       - name: Validate commit messages, the PR title and the hook copy
-        uses: qoax-community/qoax-githooks@4abc39a4da0306503a66682044f5fe8d7f929922 # v1.1.0
+        uses: qoax-community/qoax-githooks@381ffc2736fe9c3ed15e715715d58fc3b8862c86 # v1.1.1
