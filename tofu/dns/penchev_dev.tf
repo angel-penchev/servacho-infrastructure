@@ -20,9 +20,11 @@ locals {
       # A test custom domain of the QoaxHack development server
       # (qoax-community/qoaxhack, spec part 1, 2.6). It points at the server's
       # Cloudflare for SaaS fallback origin in the qoaxhack.top zone, which is
-      # in another Cloudflare account, so it stays DNS only. The ownership TXT
-      # record follows when the domain is added on the dashboard.
-      hack_cname = { type = "CNAME", name = "hack.penchev.dev", content = "customers-development.qoaxhack.top", ttl = 300, proxied = false, comment = "QoaxHack development: test custom domain (Cloudflare for SaaS fallback origin)." }
+      # in another Cloudflare account, so it stays DNS only. The TXT record
+      # proves to the server that the domain is ours; its token comes from the
+      # dashboard's Domains page.
+      hack_cname  = { type = "CNAME", name = "hack.penchev.dev", content = "customers-development.qoaxhack.top", ttl = 300, proxied = false, comment = "QoaxHack development: test custom domain (Cloudflare for SaaS fallback origin)." }
+      hack_verify = { type = "TXT", name = "_qoaxhack-verify.hack.penchev.dev", content = "qoaxhack-verify=29d288550a672095041cfe4db922aeac", ttl = 300, comment = "QoaxHack development: ownership token for hack.penchev.dev." }
 
       # Only the vaultwarden VM's ACME account gets a certificate for the name
       # (docs/vaultwarden.md, "The certificate").
