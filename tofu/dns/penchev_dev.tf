@@ -17,6 +17,13 @@ locals {
       google_dkim      = { type = "TXT", name = "google._domainkey.penchev.dev", content = "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv60Afjzo+loJIrh8AAw2YCQ9fr3/JCUUUjILXS6Vwrak0Utg5LeHNPuDV6biMvDcSy7iJkjy1ZYqIskYC57y5G78uK1IhQRSlmncBtJJXeEol8eHEEwhB2uR1azxDGW5s8i0JUF9LfLJLpb2n8u/fdboS6TmFI8p39k3nJRO8i1A7m9s07VQilbyqSURcPYdTWrJFwFvga8dDg7OqOogwWny5SQD95vqbDorah0jpof26eiC6EFOg2oJE/fEo5Gwqm/10163+hM6aXdO2KVSbiqL9aRiuSxJF9/NKwhA3DoglcPVpk9a01J8GYa0FxrTYJ6zOJSjTTvRHqC9oUeBZQIDAQAB", comment = "DKIM: Google Workspace's key for @penchev.dev mail." }
       dmarc            = { type = "TXT", name = "_dmarc.penchev.dev", content = "v=DMARC1; p=none", comment = "DMARC: report-only, p=none." }
 
+      # A test custom domain of the QoaxHack development server
+      # (qoax-community/qoaxhack, spec part 1, 2.6). It points at the server's
+      # Cloudflare for SaaS fallback origin in the qoaxhack.top zone, which is
+      # in another Cloudflare account, so it stays DNS only. The ownership TXT
+      # record follows when the domain is added on the dashboard.
+      hack_cname = { type = "CNAME", name = "hack.penchev.dev", content = "customers-development.qoaxhack.top", ttl = 300, proxied = false, comment = "QoaxHack development: test custom domain (Cloudflare for SaaS fallback origin)." }
+
       # Only the vaultwarden VM's ACME account gets a certificate for the name
       # (docs/vaultwarden.md, "The certificate").
       bitwarden_caa = {
