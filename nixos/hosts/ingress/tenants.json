@@ -11,6 +11,12 @@
     "http": ["192.168.10.21:80", "192.168.10.22:80"],
     "proxy_protocol": true
   },
+  "sugaming-internal-tools": {
+    "names": ["vault.sugaming.club", "docs.sugaming.club"],
+    "https": ["192.168.13.21:443", "192.168.13.22:443"],
+    "http": ["192.168.13.21:80", "192.168.13.22:80"],
+    "proxy_protocol": true
+  },
   "vaultwarden": {
     "names": ["bitwarden.penchev.dev"],
     "https": ["192.168.4.21:443"],
