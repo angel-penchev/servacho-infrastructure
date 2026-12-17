@@ -3,19 +3,22 @@
 The home has two internet lines: WAN1 (`46.10.181.183`), the primary, and
 WAN2 (`87.126.144.74`), used only while WAN1 is down. A DNS record that points
 at the home has to follow whichever one is active. `wan-dns` does that. It runs
-on two planes, and each one updates the zones of one Cloudflare account:
+on three planes, and each one updates the zones of one Cloudflare account:
 
 - Qoax's management plane (`192.168.10.15`): the Quackstack account's zones,
   which qoax-infrastructure manages (its `docs/dns.md`).
 - The root plane (`192.168.5.15`): `penchev.dev`, which this repository
   manages ([dns.md](dns.md)).
+- SUGAMING's management plane (`192.168.13.15`): the SUGAMING account's
+  zone `sugaming.club`, which SUGAMING-club/sugaming-infrastructure manages
+  (its `docs/dns.md`).
 
 The table and the steps below describe one plane. Each plane has its own
 OpenBao, token, zones and policy.
 
 | Piece | Where |
 |---|---|
-| The job, every minute | infrastructure-reusables' `nixosModules.wan-dns`. Both planes set `servacho.wanDns.enable` (`nixos/hosts/*/configuration.nix`) |
+| The job, every minute | infrastructure-reusables' `nixosModules.wan-dns`. Each of these planes sets `servacho.wanDns.enable` (`nixos/hosts/*/configuration.nix`) |
 | Which records: every A record whose comment carries `[follows-wan]` | `tofu/dns/follows_wan.tf` of the repository that manages the zone: qoax-infrastructure's, or this one's. infrastructure-reusables' `tofu/modules/cloudflare-dns` writes the marker and ignores the records' address |
 | The zones to search | The plane's OpenBao, `secret/cloudflare-zones`, which `cloudflare-dns` writes |
 | The Cloudflare token | The plane's OpenBao, `secret/cloudflare`: the one that repository's OpenTofu uses, DNS Edit and Single Redirect Edit on its zones |

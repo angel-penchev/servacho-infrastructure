@@ -13,7 +13,7 @@ from the root plane.
 |---|---|---|
 | this one | The shared layer above | The root plane |
 | [qoax-community/qoax-infrastructure](https://github.com/qoax-community/qoax-infrastructure) | Everything in Qoax's pool | Qoax's plane |
-| a SUGAMING repository, when there is one | Everything in SUGAMING's pool | SUGAMING's plane |
+| [SUGAMING-club/sugaming-infrastructure](https://github.com/SUGAMING-club/sugaming-infrastructure) | Everything in SUGAMING's pool | SUGAMING's plane |
 | [infrastructure-reusables](https://github.com/angel-penchev/infrastructure-reusables) | The NixOS and OpenTofu modules all of the above share | — |
 
 - `tofu/`: the OpenTofu the root plane applies; see [tofu/README.md](tofu/README.md).

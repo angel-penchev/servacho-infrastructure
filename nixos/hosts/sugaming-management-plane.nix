@@ -4,6 +4,10 @@
 # VM's hardware and disk layout come from infrastructure-reusables.
 { ... }:
 {
+  # Keeps the SUGAMING account's [follows-wan] records on the active WAN
+  # (docs/wan-dns.md).
+  servacho.wanDns.enable = true;
+
   networking.hostName = "sugaming-management-plane";
 
   servacho.managementPlane = {
@@ -15,9 +19,15 @@
       prefixLength = 24;
       gateway = "192.168.13.1";
     };
-    # The runner joins once the tenant's infrastructure repository exists;
-    # until then the plane is an OpenBao and a tofu host reached over SSH.
-    runner.enable = false;
+    # Ephemeral, it registers before every job, so its token file holds a
+    # fine-grained PAT placed by hand (docs/tenant-management-planes.md), not
+    # the registration token the root plane would mint.
+    runner = {
+      enable = true;
+      ephemeral = true;
+      url = "https://github.com/SUGAMING-club/sugaming-infrastructure";
+      labels = [ "sugaming-management-plane" ];
+    };
   };
 
   # The same key the root plane deploys with, as on the installer it starts

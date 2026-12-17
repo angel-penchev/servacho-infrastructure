@@ -31,7 +31,11 @@ Cloudflare's proxy. Qoax's `qoax-internal-tools` k3s cluster serves
 Vaultwarden at `vault.qo.ax`, which Cloudflare does not proxy, and Outline at
 `docs.qo.ax`, behind Cloudflare's proxy. Its two servers, `192.168.10.21` and
 `.22`, both run Traefik, so HAProxy sends each connection to either one. The
-cluster's third node, `.23`, is an etcd witness and serves no names. The
+cluster's third node, `.23`, is an etcd witness and serves no names.
+SUGAMING's `sugaming-internal-tools` cluster, from
+SUGAMING-club/sugaming-infrastructure, is the same: Vaultwarden at
+`vault.sugaming.club`, not proxied, and Outline at `docs.sugaming.club`,
+proxied, on `192.168.13.21` and `.22`, with its witness on `.23`. The
 owner's password vault, `vaultwarden` on
 `192.168.4.21`, is a tenant for `bitwarden.penchev.dev`
 ([vaultwarden.md](vaultwarden.md)).
