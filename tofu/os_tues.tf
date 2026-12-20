@@ -17,8 +17,7 @@ module "os_tues" {
   tags             = ["nixos", "os-tues"]
   vlan_id          = 4
   cores            = 4
-  memory           = 6144
-  memory_floating  = 4096
+  memory           = 4096 # For heavier classroom use, restore the 6 GiB ceiling (docs/os-tues.md).
   disk_size        = 64
   data_disks       = [{ size = 64 }]
   installer_iso_id = local.plane_tools.installer_iso_id

@@ -8,13 +8,20 @@ programs into their own accounts without root.
 
 | Piece | Where | Managed by |
 |---|---|---|
-| VM 4031 on Public Servers (VLAN 4, the `Dmz` zone), `192.168.4.31`. It has 4 cores and 6 GiB of RAM. Proxmox can reduce this to 4 GiB. The system and `/home` each have a 64 GiB disk. | `tofu/os_tues.tf`, with infrastructure-reusables' `nixos-vm` | tofu |
+| VM 4031 on Public Servers (VLAN 4, the `Dmz` zone), `192.168.4.31`. It has 4 cores and 4 GiB of fixed RAM. The system and `/home` each have a 64 GiB disk. | `tofu/os_tues.tf`, with infrastructure-reusables' `nixos-vm` | tofu |
 | The host: toolchain, per-login limits, SSH | `nixos/hosts/os-tues/configuration.nix` | tofu, deployed in place |
 | The students' accounts | `os-tues-students` on the host (`nixos/hosts/os-tues/students.nix`, `students.py`), run by the `os-tues students` workflow from a sigma export | by hand, through the workflow (below) |
 | TCP 22 on both WANs → `192.168.4.31:22` | `unifi_port_forward.os_tues_ssh`, `tofu/unifi/port_forwards.tf` | tofu |
 | `vm.os.tues.qo.ax` A record: DNS only, TTL 60, `[follows-wan]` | Cloudflare, zone `qo.ax` | [qoax-infrastructure](https://github.com/qoax-community/qoax-infrastructure)'s `tofu/dns/follows_wan.tf`. The address belongs to `wan-dns` ([wan-dns.md](wan-dns.md)) |
 
 The record must stay DNS only, because Cloudflare's proxy doesn't carry SSH.
+
+## Memory for classes
+
+The 4 GiB limit leaves room on the host for other VMs. Before a class needs
+more memory, raise `memory` to 6144 and set `memory_floating` to 4096 in
+`tofu/os_tues.tf`. Proxmox can then reclaim up to 2 GiB between classes.
+Schedule the change outside class hours because it can restart the VM.
 
 ## Accounts
 
