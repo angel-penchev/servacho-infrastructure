@@ -12,7 +12,7 @@ def publish():
     rev = revision(os.environ["REV"])
     target = os.environ["TARGET"]
     version(target)
-    branch = f"bot/management-runner-{target}"
+    branch = f"bot/management-runner-{target}-{base}"
     title = f"fix(nixos): update the management runners to {target}"
     require(run("git", "rev-parse", "HEAD") == base == api(f"repos/{repo}/branches/main")["commit"]["sha"],
             "main moved. Start a new update from main.")

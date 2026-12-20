@@ -14,7 +14,15 @@ systemctl=/run/current-system/sw/bin/systemctl
 pid=$("$systemctl" show "$unit" -p MainPID --value)
 test "$pid" -gt 1
 test -f /var/lib/github-runner/management-runner/.runner
-readlink -f "/proc/$pid/exe"
+exe=$(readlink -f "/proc/$pid/exe")
+if [[ ${1:-} == tenant ]]; then
+  # The current listener exits after its first job. A previous instance
+  # of the same executable must have finished a job successfully.
+  set -o pipefail
+  journalctl -u "$unit" --since '24 hours ago' -o json --no-pager --output-fields=MESSAGE "_EXE=$exe" |
+    jq -ne '[inputs | .MESSAGE | strings | select(test("(^|[[:space:]])Job .+ completed with result: Succeeded[[:space:]]*$"))] | length > 0' >/dev/null
+fi
+printf '%s\n' "$exe"
 PROBE
 )
 [[ $(bash -c "$probe") == "$listener" ]] || {
@@ -34,7 +42,7 @@ for host in 192.168.10.15 192.168.13.15; do
   for attempt in 1 2 3; do
     if actual=$(ssh -i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
       -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$PWD/scripts/runner-update/known_hosts" \
-      "root@$host" 'bash -s' <<<"$probe") && [[ "$actual" == "$listener" ]]; then
+      "root@$host" 'bash -s -- tenant' <<<"$probe") && [[ "$actual" == "$listener" ]]; then
       matched=true
       break
     fi

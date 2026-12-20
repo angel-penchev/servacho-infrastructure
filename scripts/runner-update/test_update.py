@@ -78,15 +78,15 @@ class SavedPlan(unittest.TestCase):
                            "before": {"triggers": {"store_path": "old-" + host}},
                            "after": {"triggers": {"store_path": "new-" + host}}}})
 
-    def accepted(self, plan):
-        result = subprocess.run(["jq", "-e", "--argjson", "paths", json.dumps(self.paths),
+    def accepted(self, plan, partial=False):
+        result = subprocess.run(["jq", "-er", "--argjson", "paths", json.dumps(self.paths),
                                  "-f", Path(__file__).with_name("plan.jq")],
                                 text=True, input=json.dumps(plan), capture_output=True)
         self.assertNotIn("secret", result.stdout + result.stderr)
-        return result.returncode == 0
+        return result.returncode == 0 and result.stdout.strip() == f"partial={str(partial).lower()}"
 
     def test_expected_switches_and_reads(self):
-        self.plan["resource_changes"].append({"mode": "data", "change": {"actions": ["read"]}})
+        self.plan["resource_changes"].append({"address": "data.external.read", "mode": "data", "change": {"actions": ["read"]}})
         self.assertTrue(self.accepted(self.plan))
 
     def test_no_unrelated_changes_or_unknown_checks(self):
@@ -102,6 +102,14 @@ class SavedPlan(unittest.TestCase):
                        {"actions": ["no-op"], "importing": {"id": "secret"}}):
             item = {"address": "proxmox_virtual_environment_vm.this", "mode": "managed", "change": change}
             self.assertFalse(self.accepted(self.plan | {"resource_changes": self.plan["resource_changes"] + [item]}))
+
+    def test_recovery_requires_the_tested_target(self):
+        change = self.plan["resource_changes"][0]["change"]
+        change["actions"] = ["no-op"]
+        self.assertFalse(self.accepted(self.plan, partial=True))
+        change["before"] = change["after"]
+        self.assertTrue(self.accepted(self.plan, partial=True))
+        self.assertFalse(self.accepted(self.plan))
 
     def test_wrong_store_path(self):
         self.plan["resource_changes"][0]["change"]["after"]["triggers"]["store_path"] = "secret"
