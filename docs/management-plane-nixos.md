@@ -96,8 +96,9 @@ The repository setting **Allow GitHub Actions to create and approve pull
 requests** must stay on. The workflow never submits a review. Only the
 publish job needs permission to write pull requests. The job starts from a
 clean checkout. It reconstructs the two files from the Nixpkgs revision and
-lock data. Each branch name includes the version and the base commit.
-A change to `main` gives the next attempt a new branch.
+lock data. Each branch name includes the version, base commit and tested Git
+tree. A new Nixpkgs revision gets its own branch even if the runner version
+stays the same.
 
 A pull request from `GITHUB_TOKEN` can need approval to start other workflows.
 The updater runs the commit, skills, pin and plan checks itself. In the
@@ -142,7 +143,9 @@ check the new public key in the VM console before you update that file.
   points to that commit, use **Re-run failed jobs** on the original run.
   Only that run can resume its pending apply. It checks a fresh plan
   against the same tested paths. A plane already at its target must have
-  no changes. If a resource is missing or `main` moved, stop and review
+  no changes unless OpenTofu marked the switch as tainted. In that case,
+  the retry can repeat the switch to the same target only.
+  If a resource is missing or `main` moved, stop and review
   a new plan before a manual deploy. A normal apply can affect other
   resources.
 - If a listener stays old, check the runner in the repository's Actions

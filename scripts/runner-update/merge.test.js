@@ -9,7 +9,7 @@ function fixture() {
   const pr = {
     state: 'open', draft: false, user: { login: 'github-actions[bot]' },
     base: { repo, ref: 'main', sha: 'base' },
-    head: { repo, ref: 'bot/management-runner-2.10.0-base', sha: 'head' },
+    head: { repo, ref: 'bot/management-runner-2.10.0-base-tree', sha: 'head' },
     title: 'fix(nixos): update the management runners to 2.10.0',
     mergeable: true, mergeable_state: 'clean',
   };
@@ -59,7 +59,8 @@ test('rejects a stale base, another head, blocked reviews and edited PRs', async
     s => s.pr.head.sha = 'new head',
     s => s.pr.draft = true,
     s => s.checks.push({ conclusion: 'failure' }),
-    s => s.pr.head.ref = 'bot/management-runner-2.10.0-stale',
+    s => s.pr.head.ref = 'bot/management-runner-2.10.0-stale-tree',
+    s => s.pr.head.ref = 'bot/management-runner-2.10.0-base-other',
     s => s.protected = true,
     s => s.commit.tree.sha = 'changed',
     s => s.commit.parents[0].sha = 'changed',

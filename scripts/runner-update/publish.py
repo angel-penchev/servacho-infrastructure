@@ -12,7 +12,6 @@ def publish():
     rev = revision(os.environ["REV"])
     target = os.environ["TARGET"]
     version(target)
-    branch = f"bot/management-runner-{target}-{base}"
     title = f"fix(nixos): update the management runners to {target}"
     require(run("git", "rev-parse", "HEAD") == base == api(f"repos/{repo}/branches/main")["commit"]["sha"],
             "main moved. Start a new update from main.")
@@ -24,6 +23,7 @@ def publish():
     require(set(run("git", "diff", "--cached", "--name-only").splitlines()) == {str(FLAKE), str(LOCK)},
             "Unexpected files")
     tree = revision(run("git", "write-tree"))
+    branch = f"bot/management-runner-{target}-{base}-{tree}"
     run("git", "config", "user.name", "github-actions[bot]")
     run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     run("git", "-c", "core.hooksPath=.githooks", "commit", "-m", title)

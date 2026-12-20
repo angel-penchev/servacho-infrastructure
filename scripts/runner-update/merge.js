@@ -49,7 +49,7 @@ async function merge({ github, context, delay = sleep, push = fastForward }) {
   }
   if (pr.state !== 'open' || pr.draft || pr.user.login !== 'github-actions[bot]' ||
       pr.head.repo.full_name !== pr.base.repo.full_name || pr.base.ref !== 'main' ||
-      pr.head.ref !== 'bot/management-runner-' + TARGET + '-' + context.sha || pr.head.sha !== HEAD_SHA ||
+      pr.head.ref !== 'bot/management-runner-' + TARGET + '-' + context.sha + '-' + TREE || pr.head.sha !== HEAD_SHA ||
       pr.title !== 'fix(nixos): update the management runners to ' + TARGET ||
       pr.base.sha !== context.sha || pr.mergeable !== true || !['clean', 'unstable'].includes(pr.mergeable_state)) {
     throw Error('The runner PR changed or is blocked. Inspect it before retrying.');

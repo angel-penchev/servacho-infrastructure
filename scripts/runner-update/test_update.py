@@ -111,6 +111,22 @@ class SavedPlan(unittest.TestCase):
         self.assertTrue(self.accepted(self.plan, partial=True))
         self.assertFalse(self.accepted(self.plan))
 
+    def test_tainted_switch_can_only_retry_the_same_target(self):
+        switch = self.plan["resource_changes"][1]
+        switch["action_reason"] = "replace_because_tainted"
+        self.assertFalse(self.accepted(self.plan, partial=True))
+        switch["change"]["before"] = copy.deepcopy(switch["change"]["after"])
+        self.assertTrue(self.accepted(self.plan, partial=True))
+        self.assertFalse(self.accepted(self.plan))
+        switch["change"]["after"]["triggers"]["store_path"] = "secret"
+        self.assertFalse(self.accepted(self.plan, partial=True))
+
+    def test_replacement_at_target_without_taint_is_rejected(self):
+        switch = self.plan["resource_changes"][1]
+        switch["change"]["before"] = switch["change"]["after"]
+        self.assertFalse(self.accepted(self.plan, partial=True))
+        self.assertFalse(self.accepted(self.plan))
+
     def test_wrong_store_path(self):
         self.plan["resource_changes"][0]["change"]["after"]["triggers"]["store_path"] = "secret"
         self.assertFalse(self.accepted(self.plan))
