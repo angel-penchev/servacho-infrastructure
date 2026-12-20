@@ -8,7 +8,7 @@ programs into their own accounts without root.
 
 | Piece | Where | Managed by |
 |---|---|---|
-| VM 4031 on Public Servers (VLAN 4, the `Dmz` zone), `192.168.4.31`. It has 4 cores and 12 GiB, ballooning down to 4 GiB, plus a 64 GiB system disk and a 64 GiB disk for `/home` | `tofu/os_tues.tf`, with infrastructure-reusables' `nixos-vm` | tofu |
+| VM 4031 on Public Servers (VLAN 4, the `Dmz` zone), `192.168.4.31`. It has 4 cores and 6 GiB of RAM. Proxmox can reduce this to 4 GiB. The system and `/home` each have a 64 GiB disk. | `tofu/os_tues.tf`, with infrastructure-reusables' `nixos-vm` | tofu |
 | The host: toolchain, per-login limits, SSH | `nixos/hosts/os-tues/configuration.nix` | tofu, deployed in place |
 | The students' accounts | `os-tues-students` on the host (`nixos/hosts/os-tues/students.nix`, `students.py`), run by the `os-tues students` workflow from a sigma export | by hand, through the workflow (below) |
 | TCP 22 on both WANs → `192.168.4.31:22` | `unifi_port_forward.os_tues_ssh`, `tofu/unifi/port_forwards.tf` | tofu |

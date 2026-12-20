@@ -8,8 +8,6 @@
 # sigma export.
 
 # VM id rule as for the planes: VLAN 4 followed by the zero-padded last octet.
-# Sized for a class of about 25 logged in at once, each held to 2 GiB and two
-# cores by the host's per-login limits; /home is a disk of its own.
 module "os_tues" {
   source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.13.0"
 
@@ -19,7 +17,7 @@ module "os_tues" {
   tags             = ["nixos", "os-tues"]
   vlan_id          = 4
   cores            = 4
-  memory           = 12288
+  memory           = 6144
   memory_floating  = 4096
   disk_size        = 64
   data_disks       = [{ size = 64 }]
