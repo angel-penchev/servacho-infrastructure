@@ -1,0 +1,33 @@
+name: Verify management runners
+
+on:
+  # Give each tenant time to take a scheduled job and register again.
+  schedule:
+    - cron: "43 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-management-runners
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, servacho-management-plane]
+    timeout-minutes: 10
+    env:
+      VAULT_ADDR: http://127.0.0.1:8200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.13.0
+        with:
+          unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
+      - name: Check the running listeners
+        env:
+          VAULT_TOKEN: ${{ secrets.OPENBAO_ROOT_TOKEN }}
+        run: bash scripts/runner-update/verify.sh
