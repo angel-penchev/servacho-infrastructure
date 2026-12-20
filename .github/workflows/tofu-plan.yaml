@@ -39,4 +39,5 @@ jobs:
       - name: OpenTofu plan
         uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.13.0
         with:
+          parallelism: "2"
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}

@@ -59,7 +59,7 @@ variable "plane" {
     memory_floating = optional(number, 4096)
   })
   default     = null
-  description = "The organisation's management plane: its host in ../nixos, VM id and static address on the VLAN, and its size (memory in MiB). null for none. Each NixOS host or ISO a plan reads is a Nix evaluation of up to about 0.75 GB; infrastructure-reusables' plan and apply actions run four at once (a plan of five hosts peaked at 3.7 GiB), and zram swap absorbs bursts. Between plans the plane balloons down to memory_floating, giving the rest back to the host."
+  description = "Set the host in ../nixos, VM ID, static VLAN address, cores and memory in MiB for the organisation's management plane. Use null for no plane. Each Nix evaluation can use about 0.75 GB per host or ISO. A plan for five hosts peaked at 3.7 GiB with four parallel operations. The workflows now limit OpenTofu to two operations at a time. The plane uses zram for swap. Proxmox can reduce the allocation to memory_floating between plans."
 
   validation {
     condition = var.plane == null || (

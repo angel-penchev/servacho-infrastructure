@@ -58,6 +58,7 @@ jobs:
       - name: OpenTofu apply
         uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.13.0
         with:
+          parallelism: "2"
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}
           branch: ${{ inputs.branch }}
 
@@ -93,5 +94,6 @@ jobs:
       - name: OpenTofu apply
         uses: angel-penchev/infrastructure-reusables/actions/tofu-apply@v0.13.0
         with:
+          parallelism: "2"
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}
           branch: ${{ inputs.branch }}
