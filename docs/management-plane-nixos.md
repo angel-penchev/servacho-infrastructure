@@ -73,3 +73,68 @@ repository.
 - A configuration that cannot activate leaves the previous generation
   selectable in GRUB, as any NixOS switch does. Restoring the VM from a Proxmox
   backup is the fallback for a machine that no longer boots.
+
+## Automatic runner updates
+
+[Update management runners](../.github/workflows/runner-update.yaml) starts
+at 03:23 UTC each day. To check for an update by hand, run the workflow on
+`main`. Keep **dry_run** selected to test without a pull request or a deploy.
+
+GitHub can stop sending jobs to old runners. The NixOS module disables the
+runner's own updater. The host's Nixpkgs revision can also have an unsupported
+runner. Thus GitHub-hosted Linux checks the separate `runnerPkgs` input
+against the published releases of `actions/runner`. It checks `nixos-26.11`,
+`nixos-unstable` and `nixpkgs-unstable` and selects the newest published
+runner. It keeps the host packages at their existing revision.
+
+The updater checks that only the three management systems change. On each
+plane, only `github-runner-management-runner.service` can change. The updater
+fetches the package from the Nix binary cache and runs `Runner.Listener
+--version`. It opens a pull request only for a newer version.
+
+The repository setting **Allow GitHub Actions to create and approve pull
+requests** must stay on. The workflow never submits a review. Only the
+publish job needs permission to write pull requests. The job starts from a
+clean checkout. It reconstructs the two files from the Nixpkgs revision and
+lock data. It never force-pushes a branch.
+
+A pull request from `GITHUB_TOKEN` can need approval to start other workflows.
+The updater runs the commit, skills, pin and plan checks itself. In the
+`tofu-state` queue, the root plane saves the plan locally. Only the three
+`null_resource.nixos-rebuild` replacements with the tested old and new Nix
+store paths can pass. The updater checks the head, base and reviews before
+it merges. It checks both parents and the tree after the merge. The merge
+does not start the push workflow. The same job applies the saved file.
+Never attach a plan or its JSON to an issue. Both can contain secrets.
+
+### Activation and recovery
+
+Each plane takes one job per registration. The apply finishes on the old
+root runner. Each tenant takes its next scheduled job, then registers with
+the new package. No timer stops a busy service.
+
+[Verify management runners](../.github/workflows/runner-verify.yaml) checks
+the three live processes at 08:43 UTC. The root plane uses the existing
+deployment key. It checks the tenants' SSH host keys against
+[known_hosts](../scripts/runner-update/known_hosts). After a reinstall,
+check the new public key in the VM console before you update that file.
+
+- If the hosted check reports a packaging delay, compare the
+  [GitHub releases](https://github.com/actions/runner/releases) with the
+  Nixpkgs package. The check fails after seven days without a newer package.
+  A later release does not reset that period. It also fails if no live
+  check succeeded in seven days. Use GitHub Actions failure notifications
+  for both alerts.
+- If the branch or base changed, inspect the pull request. The updater
+  refuses to overwrite a different tree or reopen a closed pull request.
+  Rerun a failed job only after you know why it stopped. To stop the
+  automation, disable **Update management runners** and check for a run
+  already in progress.
+- If a merge succeeded but the apply failed, check the current state and
+  review a new plan before you deploy. A normal apply can affect other
+  resources. Do not retry by applying a different plan without review.
+- If a listener stays old, check the runner in the repository's Actions
+  settings. Let a busy runner finish. On an idle plane, restart
+  `github-runner-management-runner.service` and run **Verify management
+  runners**. If the root runner cannot take jobs, use the manual NixOS
+  switch above. The hosted check can still report the failure.

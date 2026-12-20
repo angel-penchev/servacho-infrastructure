@@ -1,0 +1,192 @@
+name: Update management runners
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check and build without publishing or deploying
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - ".github/workflows/runner-*.yaml"
+      - "scripts/runner-update/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-update-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s scripts/runner-update
+          node --test scripts/runner-update/merge.test.js
+
+  discover:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      rev: ${{ steps.find.outputs.rev }}
+      target: ${{ steps.find.outputs.target }}
+      age: ${{ steps.find.outputs.age }}
+      current: ${{ steps.find.outputs.current }}
+      latest: ${{ steps.find.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/runner-update/update.py discover
+
+  # Keep the alarm independent of the self-hosted queue and of Nix builds.
+  watchdog:
+    needs: discover
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Check release age and the last live version check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGE: ${{ needs.discover.outputs.age || '0' }}
+          CURRENT: ${{ needs.discover.outputs.current }}
+          LATEST: ${{ needs.discover.outputs.latest }}
+          TARGET: ${{ needs.discover.outputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          echo "Pinned $CURRENT. GitHub release $LATEST. Available upgrade ${TARGET:-none}." >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          if (( AGE >= 7 )) && [[ -z "$TARGET" ]]; then
+            echo "::error::GitHub has offered a newer runner for $AGE days. No newer Nixpkgs package is available."
+            failed=1
+          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/runner-verify.yaml/runs?branch=main&per_page=30")
+          if ! jq -e 'any(.workflow_runs[]; .conclusion == "success" and (.updated_at | fromdateiso8601) > now - 604800)' <<<"$runs" >/dev/null; then
+            echo "::error::No successful live runner verification in seven days. Check the management planes."
+            failed=1
+          fi
+          if [[ "$DRY_RUN" != true ]]; then exit "$failed"; fi
+
+  build:
+    needs: [test, discover]
+    if: needs.discover.outputs.rev != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      node: ${{ steps.prepare.outputs.node }}
+      paths: ${{ steps.prepare.outputs.paths }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ github.token }}
+      - id: prepare
+        env:
+          REV: ${{ needs.discover.outputs.rev }}
+          TARGET: ${{ needs.discover.outputs.target }}
+        run: python3 scripts/runner-update/update.py prepare
+
+  publish:
+    needs: [discover, build]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.dry_run && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      head: ${{ steps.pr.outputs.head }}
+      tree: ${{ steps.pr.outputs.tree }}
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ needs.discover.outputs.rev }}
+          TARGET: ${{ needs.discover.outputs.target }}
+          NODE: ${{ needs.build.outputs.node }}
+        run: python3 scripts/runner-update/publish.py
+
+  # PR runs from GITHUB_TOKEN can wait for approval. Run the checks here on
+  # the exact commit instead of depending on a second workflow.
+  validate:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.publish.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: qoax-community/qoax-githooks@381ffc2736fe9c3ed15e715715d58fc3b8862c86 # v1.1.1
+        with:
+          range: ${{ github.sha }}..${{ needs.publish.outputs.head }}
+      - uses: qoax-community/qoax-agent-skills@de8b161d437c4a08ef6569755dde0e5e31e3b6f5 # v1.0.0
+
+  deploy:
+    needs: [discover, build, publish, validate]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.validate.result == 'success'
+    runs-on: [self-hosted, servacho-management-plane]
+    concurrency:
+      group: tofu-state
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      VAULT_ADDR: http://127.0.0.1:8200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.publish.outputs.head }}
+          persist-credentials: false
+      - uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.13.0
+      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.13.0
+        with:
+          unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
+      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.13.0
+        with:
+          vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}
+          fail_on_failed_checks: "true"
+      - name: Allow only the three tested system switches
+        env:
+          EXPECTED: ${{ needs.build.outputs.paths }}
+        run: |
+          set -euo pipefail
+          tofu -chdir=tofu show -json "$RUNNER_TEMP/tofu.plan" |
+            jq -e --argjson paths "$EXPECTED" -f scripts/runner-update/plan.jq >/dev/null
+      - name: Merge the checked commit
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          HEAD_SHA: ${{ needs.publish.outputs.head }}
+          TREE: ${{ needs.publish.outputs.tree }}
+          PR: ${{ needs.publish.outputs.number }}
+          TARGET: ${{ needs.discover.outputs.target }}
+        with:
+          script: await require('./scripts/runner-update/merge.js')({ github, context })
+      # The token's merge does not trigger the push workflow. Never re-plan here.
+      - name: Apply the checked file
+        env:
+          VAULT_TOKEN: ${{ secrets.OPENBAO_ROOT_TOKEN }}
+        run: tofu -chdir=tofu apply -no-color -input=false -parallelism=4 "$RUNNER_TEMP/tofu.plan"
+      - if: always()
+        name: Remove the plan
+        run: rm -f "$RUNNER_TEMP/tofu.plan" "$RUNNER_TEMP/tofu-plan.txt"
