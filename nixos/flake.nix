@@ -3,6 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    runnerPkgs.url = "github:NixOS/nixpkgs/048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c";
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
@@ -15,12 +16,18 @@
     {
       self,
       nixpkgs,
+      runnerPkgs,
       reusables,
     }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       inherit (nixpkgs) lib;
+
+      runnerModule = { config, ... }: {
+        services.github-runners."${config.servacho.managementPlane.runner.name}".package =
+          runnerPkgs.legacyPackages.${system}.github-runner;
+      };
 
       # An organisation's plane, installed onto an empty VM disk by
       # tofu/organisation/plane.tf: the disk layout comes with
@@ -32,6 +39,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
+            runnerModule
             reusables.nixosModules.proxmox-guest
             reusables.nixosModules.wan-dns
             host
@@ -94,6 +102,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
+            runnerModule
             reusables.nixosModules.wan-dns
             ./hosts/servacho-managment-plane/configuration.nix
             managementPlaneHardware
