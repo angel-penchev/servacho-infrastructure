@@ -4,7 +4,7 @@
 
 Every change made to the live controller (`https://192.168.1.1`, site `default`) outside of OpenTofu is logged here, newest session first. Anything in this file is **drift by construction**: it exists on the controller and is either not expressible in the pinned provider, or is waiting for a `tofu apply` from the management plane.
 
-Changes were made through the user's authenticated browser session (Chrome, and since 2026-12-22 the T3 browser) against the controller's own REST API (`/proxy/network/api/s/default/...` and `/proxy/network/v2/api/site/default/...`) — the same endpoints the UniFi web UI uses. Each write was a read-modify-write of the full object, followed by a read-back to verify.
+Changes were made through the user's authenticated browser session (Chrome, and since 2026-12-22 the T3 browser) against the controller's own REST API (`/proxy/network/api/s/default/...` and `/proxy/network/v2/api/site/default/...`) — the same endpoints the UniFi web UI uses. Each write was a read-modify-write of the full object, or the create of a new object, followed by a read-back to verify.
 
 ---
 
