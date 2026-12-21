@@ -8,6 +8,22 @@ Changes were made through the user's authenticated Chrome session against the co
 
 ---
 
+## Session 2026-12-22: the WireGuard VM's reservation and its UDP 443 forward
+
+Made through the controller's REST API from the T3 browser, as a read-modify-write of the client and a create of the forward in the shape of `qoax-broadcast SRT`, for angel-penchev/servacho-infrastructure#140, phase 1. Both were read back over the same endpoints. Before the writes, no client had `192.168.12.17` as its fixed IP or its last IP, and no forward used UDP 443.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Client `0c6a5330-2045-4645-8d1a-58027fd4040d` (`bc:24:11:a7:ee:99`, hostname `nixos`, VM 12017) | `name` | unset | `qoax-member-vpn` |
+| same | `use_fixedip`, `fixed_ip` | `false`, unset | `true`, `192.168.12.17` |
+| Port forward `6706ece8-ca5c-4c6b-9a03-b7c4d8147ea1` (`qoax-member-vpn WireGuard`) | whole object | none existed | `proto udp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 443`, `fwd 192.168.12.17`, `fwd_port 443`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+The reservation sets no `network_id`: the controller takes the network from the address. The controller added its predefined policy "Allow Port Forward qoax-member-vpn WireGuard" (External → Dmz, UDP 443, to `192.168.12.17`).
+
+**Code.** `clients.tf` declares `unifi_client.qoax_member_vpn`, and `port_forwards.tf` declares `unifi_port_forward.qoax_member_vpn` in the same shape as `broadcast_srt`. `tofu/imports_unifi.tf` adopts the client by MAC and the forward by `_id`. The expected plan is 2 to import and no change.
+
+---
+
 ## Session 2026-12-04: VM 102's client removed
 
 Made from the user's Chrome session through the controller's REST API, after VM 102 (`penchev.dev`, the old proxy at `192.168.5.58`) was destroyed on Servacho-Gosho ([ingress.md](ingress.md#the-old-proxy-at-19216855858)). `rest/user` was read before and after.

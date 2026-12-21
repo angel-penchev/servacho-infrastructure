@@ -362,6 +362,10 @@ A test from Main or the VPN to the WAN address works, and the log shows the
 device's private address. A test from another private network, such as
 Public Servers, does not work: the VM's firewall drops that source.
 
+A peer of Qoax's WireGuard VM (`qoax-member-vpn`) opens the WAN address over
+its own internet line, so the test works from it. A peer that sends the WAN
+address into the tunnel does not reach the ingress: the VM's filter drops it.
+
 ## The old proxy at 192.168.5.58
 
 Before the VM, the internet's 80 and 443 went to `192.168.5.58`. This was

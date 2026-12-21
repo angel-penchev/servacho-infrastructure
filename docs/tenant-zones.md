@@ -27,7 +27,7 @@ Each policy is an ALLOW for TCP over IPv4, with return traffic allowed
 |---|---|---|---|---|
 | `Allow root plane to Qoax`, `… to SUGAMING` | Internal, the root plane `192.168.5.15` | The whole tenant network | 22 | The root plane deploys each tenant plane, bootstraps its OpenBao and unseals it over SSH (`scripts/lib/tenant-plane.sh`), on every apply and every 30 minutes. A new or replaced plane VM is installed at the address its installer gets from DHCP, so `.15` alone is not enough. |
 | `Allow Qoax plane to Proxmox`, `Allow SUGAMING plane to Proxmox` | The tenant's plane, `.15` | Internal, Proxmox `192.168.5.10` | 8006 | The plane's OpenTofu manages its pool through the Proxmox API. The provider has no `ssh` block, so the node's 22 stays closed. SUGAMING's pipeline is SUGAMING-club/sugaming-infrastructure. |
-| `Allow Qoax plane to Qoax Public Servers` | Qoax, `192.168.10.15` | Dmz, the whole Qoax Public Servers network | 22 | Qoax's plane deploys `qoax-broadcast-srt` (`192.168.12.23`) and installs new VLAN 12 hosts at their DHCP addresses. |
+| `Allow Qoax plane to Qoax Public Servers` | Qoax, `192.168.10.15` | Dmz, the whole Qoax Public Servers network | 22 | Qoax's plane deploys `qoax-broadcast-srt` (`192.168.12.23`) and the WireGuard VM `qoax-member-vpn` (`192.168.12.17`), and installs new VLAN 12 hosts at their DHCP addresses. |
 | `Allow ingress to <tenant>` (`tofu/unifi/ingress.tf`) | Dmz, the ingress VM `192.168.4.16` | The tenant's servers in `nixos/hosts/ingress/tenants.json` | Their ports, 80 and 443 | Public HTTP and HTTPS through the ingress, and HAProxy's health checks ([ingress.md](ingress.md)). Today `qoax-broadcast` at `192.168.10.24`, and `qoax-internal-tools` at `192.168.10.21` and `.22`, both in one policy. |
 | `Allow Main SSH to Qoax`, `… to SUGAMING` | Internal, the Main network | The whole tenant zone | 22 | Admin SSH. The SSH keys on each host decide who gets in. Some hosts also limit the sources to `admin-sources.nix`. Others accept any source, the planes and the qoaxhack k3s nodes among them, so for those the gateway is the only source filter. |
 | `Allow Vpn SSH to Qoax`, `… to SUGAMING` | The whole Vpn zone: Teleport, OpenVPN and WireGuard | The whole tenant zone | 22 | The same admins, remote. |
@@ -51,6 +51,8 @@ cover Teleport, and no policy names its subnet.
 | Plane to the hosts on its VLAN (SSH, the k3s API) | Same VLAN. |
 | Main and Vpn to Qoax Public Servers | Internal and Vpn may reach Dmz. |
 | Operators and Companion to Ontime on `qoax-broadcast` | They use `https://ontime.qo.ax`, through Cloudflare and the ingress, as any outside caller does. Only the ingress policy above applies. Companion uses its secret address there (qoax-infrastructure `docs/qoax-broadcast.md`). No policy opens Ontime's own port, 4001. |
+| The internet to the WireGuard VM `qoax-member-vpn`, UDP 443 | The forward `qoax-member-vpn WireGuard` makes its own policy: External → Dmz, UDP 443, to `192.168.12.17` only. |
+| Qoax members, through the WireGuard VM, to Qoax Public Servers | Same VLAN. The VM masquerades its peers, and its own filter passes VLAN 12 only (qoax-infrastructure `docs/qoax-member-vpn.md`). |
 | The internet to a tenant | No port forward points into VLAN 10 or 13. A port forward makes its own policy. |
 
 ## What stays blocked
@@ -68,6 +70,12 @@ cover Teleport, and no policy names its subnet.
   that a VPN works, ping the gateway (`192.168.1.1`) or Proxmox
   (`192.168.5.10`). To make sure that you can reach a tenant host, test its
   SSH port, for example `nc -vz -w 3 192.168.10.15 22`.
+- The WireGuard VM `192.168.12.17`, and so the Qoax members behind it, to
+  every zone but External, and to the gateway except DNS, DHCP and ICMP.
+  Dmz's predefined policies block it. This includes the whole `Qoax` zone:
+  the only Dmz → Qoax policy is the ingress policy, from `192.168.4.16`. The
+  gateway does not stop Dmz → External. The VM's own filter stops its peers
+  from the internet.
 - A tenant host to a port forward through the home's public address, for
   example `srt.qo.ax` to `qoax-broadcast-srt`. After the forward changes the
   destination, the gateway applies the rules from the tenant zone to Dmz. No
@@ -136,6 +144,27 @@ the tenant zones exist.
    SUGAMING VPS must be out of Internal, and every policy above must be
    enabled.
 
+## Verification of the member VPN
+
+Do these after an apply that changes the WireGuard VM's forward or
+reservation. qoax-infrastructure `docs/qoax-member-vpn.md` has the full list.
+These checks also apply after a rollback of the zones, because Dmz's
+predefined policies block Dmz → Internal.
+
+1. In the UniFi UI, open Settings → Policy Engine → Policy Table. "Allow Port
+   Forward qoax-member-vpn WireGuard" must show External → Dmz, UDP 443, to
+   `192.168.12.17`. No user ALLOW policy may name `192.168.12.17`.
+2. Connect a member peer from outside the home, for example from a phone on
+   mobile data. On the VM, `wg show` must give a recent handshake for that
+   peer.
+3. From the peer, run `nc -vz -w 3 192.168.10.15 22` and
+   `nc -vz -w 3 192.168.10.24 22`. Both must time out. A refusal means that
+   the packet arrived.
+4. From a test peer that sends everything into the tunnel
+   (`AllowedIPs = 0.0.0.0/0`), run `nc -vz -w 3 192.168.5.10 8006`,
+   `nc -vz -w 3 192.168.1.1 443` and `nc -vz -w 3 192.168.4.16 443`. Each
+   must fail.
+
 ## Rollback
 
 The root plane reaches the gateway (`192.168.1.1`, Internal to Gateway) and
@@ -160,7 +189,9 @@ works whatever the tenant policies do.
      shows no change to the ingress policies, because step 3 set their
      zones already. Steps 2 and 3 come first because the controller's
      behaviour is not known when it deletes a zone that still holds a
-     network.
+     network. Later changes also changed this file, so the revert stops on
+     a conflict in it. Delete the file to resolve the conflict. Keep the
+     WireGuard VM's forward and reservation: they do not need the zones.
   5. Directly after the revert's apply, run steps 1 to 5 of the
      verification above. In the UniFi UI, make sure at the same time that
      Qoax VPS and SUGAMING VPS are in Internal, that the `Qoax` and

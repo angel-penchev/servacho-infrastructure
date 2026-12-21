@@ -167,3 +167,34 @@ resource "unifi_port_forward" "ingress" {
     ignore_changes = [wan.interface]
   }
 }
+
+# Qoax's WireGuard VM for its members (clients.tf), public as vpn.qo.ax. UDP
+# 443, because school and venue networks often block unusual ports but let
+# QUIC through. So the ingress cannot take HTTP/3 on UDP 443 while this
+# forward exists. No source limit, because members connect from addresses
+# that nobody knows in advance. On all WANs, so that members can connect again
+# after a failover, when the record follows the active line.
+resource "unifi_port_forward" "qoax_member_vpn" {
+  name     = "qoax-member-vpn WireGuard"
+  protocol = "udp"
+
+  wan = {
+    port = "443"
+  }
+
+  forward = {
+    ip   = unifi_client.qoax_member_vpn.fixed_ip
+    port = "443"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): as broadcast_srt, the controller stores this rule with
+  #   pfwd_interface "all", which wan.interface cannot declare.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}

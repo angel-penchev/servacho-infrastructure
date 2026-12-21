@@ -493,7 +493,7 @@ Both checklist assignments (Hotspot ← Guest, DMZ ← Public Servers) are done,
 
 ## 8. Port forwards (`port_forwards.tf`)
 
-### Code and live, six rules (the sixth, `ingress`, since 2026-11-30)
+### Code and live, seven rules (the sixth, `ingress`, since 2026-11-30; the seventh, `qoax_member_vpn`, since 2026-12-22)
 
 | Resource | Name | Proto | WAN | Forward |
 |---|---|---|---|---|
@@ -503,12 +503,13 @@ Both checklist assignments (Hotspot ← Guest, DMZ ← Public Servers) are done,
 | `broadcast_srt_cameras` | **qoax-broadcast SRT cameras** | udp | all WANs, 8891-8896 (`destination_ips` per WAN) | **192.168.12.23**:8891-8896, one port per camera feed for encoders with no SRT stream ID (889N is camN, cam1 to cam6) |
 | `unity_intercom_tally` | **Unity Intercom TSL tally** | tcp | all WANs, 20110 (`destination_ips` per WAN) | `unifi_client.mac4o_mini.fixed_ip` (**192.168.4.24**):20110, TSL 3.1 tally into Unity Intercom Server (`docs/unity-intercom.md`) |
 | `ingress` | **ingress** | tcp | all WANs, 80,443 (`destination_ips` per WAN) | `unifi_client.ingress.fixed_ip` (**192.168.4.16**):80,443, the ingress VM, which routes each name to its tenant (`docs/ingress.md`) |
+| `qoax_member_vpn` | **qoax-member-vpn WireGuard** | udp | all WANs, 443 (`destination_ips` per WAN) | `unifi_client.qoax_member_vpn.fixed_ip` (**192.168.12.17**):443, Qoax's WireGuard VM for its members (`docs/tenant-zones.md`) |
 
-The apply created the intercom and os-tues forwards at provider 0.55.0, when an undeclared `enabled` still defaulted to `true`. `broadcast_srt`, `broadcast_srt_cameras`, `unity_intercom_tally` and `ingress` started on the controller, and imports adopted them by `_id`, as the next paragraph says. `nginx_proxy` (the `NGINX Server` below) became `soki web` on 2026-10-29, TCP 80 and 443 to soki at `192.168.10.41`, next to `soki_ssh` (TCP 2241 to soki's 22). #85 removed both when soki was torn down. 80 and 443 were then closed until the `ingress` forward to the ingress VM (#83), made on the controller on 2026-11-30 and imported by `_id`.
+The apply created the intercom and os-tues forwards at provider 0.55.0, when an undeclared `enabled` still defaulted to `true`. `broadcast_srt`, `broadcast_srt_cameras`, `unity_intercom_tally`, `ingress` and `qoax_member_vpn` started on the controller, and imports adopted them by `_id`, as the next paragraph says. `nginx_proxy` (the `NGINX Server` below) became `soki web` on 2026-10-29, TCP 80 and 443 to soki at `192.168.10.41`, next to `soki_ssh` (TCP 2241 to soki's 22). #85 removed both when soki was torn down. 80 and 443 were then closed until the `ingress` forward to the ingress VM (#83), made on the controller on 2026-11-30 and imported by `_id`.
 
 **Adding a forward.** Since provider 0.62.0 a forward created from code without `enabled = true` is written disabled (upstream #553). Create it in the UI, read it back, mirror it and import it by `_id`. At 0.65.0 the provider marks `enabled` deprecated, so the code does not declare it. An existing rule keeps the controller's `enabled`, `logging` and `source_limiting.enabled` when they are undeclared, and since 0.65.0 a create without `protocol` is `tcp_udp` again.
 
-**The UI's "All WANs".** Network 10.6 saves it as `pfwd_interface` `all`, with one `destination_ips` entry per WAN and no `destination_ip`. The intercom and os-tues forwards, from the apply at 0.55.0, have `pfwd_interface` `both` and `destination_ip` `any`. At 0.65.0, `wan.interface` accepts only `wan`, `wan2` or `both`. So `broadcast_srt`, `broadcast_srt_cameras`, `unity_intercom_tally` and `ingress` declare the two `destination_ips` entries and no `wan.interface`, and keep `wan.interface` under `ignore_changes` (§15). A new forward on all WANs needs the same.
+**The UI's "All WANs".** Network 10.6 saves it as `pfwd_interface` `all`, with one `destination_ips` entry per WAN and no `destination_ip`. The intercom and os-tues forwards, from the apply at 0.55.0, have `pfwd_interface` `both` and `destination_ip` `any`. At 0.65.0, `wan.interface` accepts only `wan`, `wan2` or `both`. So `broadcast_srt`, `broadcast_srt_cameras`, `unity_intercom_tally`, `ingress` and `qoax_member_vpn` declare the two `destination_ips` entries and no `wan.interface`, and keep `wan.interface` under `ignore_changes` (§15). A new forward on all WANs needs the same.
 
 ### Live on 2026-09-13 — one rule
 
