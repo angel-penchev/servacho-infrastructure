@@ -194,9 +194,9 @@ reservation, and after each change to them. The import changes nothing on
 the controller, so the checks also test the forward from the controller
 session ([unifi-browser-changes.md](unifi-browser-changes.md)). Dmz's
 predefined policies block Dmz → Internal, so the checks also apply after a
-rollback of the zones. A rollback deletes this file. Then use the phase 1
-checks in [#140](https://github.com/angel-penchev/servacho-infrastructure/issues/140),
-and qoax-infrastructure `docs/qoax-member-vpn.md`, "Checks".
+rollback of the zones. A rollback deletes this file. Then read this
+section from the commit before the revert, with
+`git show <revert commit>^:docs/tenant-zones.md`.
 
 Use two test peers from qoax-infrastructure `docs/qoax-member-vpn.md`: a
 member's split-tunnel peer, and a peer that sends everything into the tunnel
@@ -207,13 +207,16 @@ a timeout then proves nothing.
 
 A blocked check must time out. A refusal means that the packet arrived.
 
-1. In the UniFi UI, open Settings → Policy Engine → Policy Table. "Allow Port
-   Forward qoax-member-vpn WireGuard" must show External → Dmz, UDP 443, to
-   `192.168.12.17`. No user ALLOW policy may name `192.168.12.17`.
+1. In the UniFi UI, open Settings → Policy Engine → Policy Table.
+   "Allow Port Forward qoax-member-vpn WireGuard" must show External → Dmz,
+   UDP 443, to `192.168.12.17`. No user ALLOW policy may name
+   `192.168.12.17`.
 2. Connect each peer. On the VM, `wg show` must give a recent handshake for
-   it. On the peer, make sure that the addresses of steps 3 to 6 go into the
-   tunnel, for example with `ip route get 192.168.5.10` on Linux or
-   `route get 192.168.5.10` on macOS.
+   it. On each peer, make sure that the addresses of its steps go into the
+   tunnel: steps 3 to 5 for the split-tunnel peer, step 6 for the
+   full-tunnel peer. For example, run `ip route get 192.168.10.15` on Linux
+   or `route get 192.168.10.15` on macOS on the split-tunnel peer, and the
+   same for `192.168.5.10` on the full-tunnel peer.
 3. From the split-tunnel peer, open a service on Qoax Public Servers, for
    example the SRT relay on UDP 8890 at `192.168.12.23` with an SRT client.
    It must answer. Then run `nc -vz -w 3 192.168.12.23 22`. It must time
