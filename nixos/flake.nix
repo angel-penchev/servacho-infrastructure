@@ -24,7 +24,11 @@
       pkgs = nixpkgs.legacyPackages.${system};
       inherit (nixpkgs) lib;
 
-      runnerModule = { config, ... }: {
+      managementPlaneModule = { config, ... }: {
+        # Report free blocks to Proxmox from 128 KiB up. Order 5 gives 32
+        # pages of 4 KiB each. Few free blocks reach 2 MiB after a build.
+        boot.kernelParams = [ "page_reporting.page_reporting_order=5" ];
+
         services.github-runners."${config.servacho.managementPlane.runner.name}".package =
           runnerPkgs.legacyPackages.${system}.github-runner;
       };
@@ -39,7 +43,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
-            runnerModule
+            managementPlaneModule
             reusables.nixosModules.proxmox-guest
             reusables.nixosModules.wan-dns
             host
@@ -102,7 +106,7 @@
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.management-plane
-            runnerModule
+            managementPlaneModule
             reusables.nixosModules.wan-dns
             ./hosts/servacho-managment-plane/configuration.nix
             managementPlaneHardware
