@@ -71,11 +71,13 @@ cover Teleport, and no policy names its subnet.
   (`192.168.5.10`). To make sure that you can reach a tenant host, test its
   SSH port, for example `nc -vz -w 3 192.168.10.15 22`.
 - The WireGuard VM `192.168.12.17`, and so the Qoax members behind it, to
-  every zone but External, and to the gateway except DNS, DHCP and ICMP.
-  Dmz's predefined policies block it. This includes the whole `Qoax` zone:
-  the only Dmz → Qoax policy is the ingress policy, from `192.168.4.16`. The
-  gateway does not stop Dmz → External. The VM's own filter stops its peers
-  from the internet.
+  every zone but External, to the other Dmz networks, and to the gateway
+  except DNS, DHCP and ICMP. Dmz's predefined policies on the gateway block
+  these. This includes the whole `Qoax` zone: the only Dmz → Qoax policy is
+  the ingress policy, from `192.168.4.16`. The gateway does not stop Dmz →
+  External. The VM's own filter stops its peers from reaching the internet
+  through the VM. It also drops their traffic to the gateway addresses
+  `192.168.10.1` and `192.168.12.1`.
 - A tenant host to a port forward through the home's public address, for
   example `srt.qo.ax` to `qoax-broadcast-srt`. After the forward changes the
   destination, the gateway applies the rules from the tenant zone to Dmz. No
@@ -144,27 +146,6 @@ the tenant zones exist.
    SUGAMING VPS must be out of Internal, and every policy above must be
    enabled.
 
-## Verification of the member VPN
-
-Do these after an apply that changes the WireGuard VM's forward or
-reservation. qoax-infrastructure `docs/qoax-member-vpn.md` has the full list.
-These checks also apply after a rollback of the zones, because Dmz's
-predefined policies block Dmz → Internal.
-
-1. In the UniFi UI, open Settings → Policy Engine → Policy Table. "Allow Port
-   Forward qoax-member-vpn WireGuard" must show External → Dmz, UDP 443, to
-   `192.168.12.17`. No user ALLOW policy may name `192.168.12.17`.
-2. Connect a member peer from outside the home, for example from a phone on
-   mobile data. On the VM, `wg show` must give a recent handshake for that
-   peer.
-3. From the peer, run `nc -vz -w 3 192.168.10.15 22` and
-   `nc -vz -w 3 192.168.10.24 22`. Both must time out. A refusal means that
-   the packet arrived.
-4. From a test peer that sends everything into the tunnel
-   (`AllowedIPs = 0.0.0.0/0`), run `nc -vz -w 3 192.168.5.10 8006`,
-   `nc -vz -w 3 192.168.1.1 443` and `nc -vz -w 3 192.168.4.16 443`. Each
-   must fail.
-
 ## Rollback
 
 The root plane reaches the gateway (`192.168.1.1`, Internal to Gateway) and
@@ -189,15 +170,58 @@ works whatever the tenant policies do.
      shows no change to the ingress policies, because step 3 set their
      zones already. Steps 2 and 3 come first because the controller's
      behaviour is not known when it deletes a zone that still holds a
-     network. Later changes also changed this file, so the revert stops on
-     a conflict in it. Delete the file to resolve the conflict. Keep the
+     network. Later changes also changed `docs/tenant-zones.md`, so the
+     revert stops on a conflict in it. Delete the file to resolve the
+     conflict. Keep the
      WireGuard VM's forward and reservation: they do not need the zones.
-  5. Directly after the revert's apply, run steps 1 to 5 of the
-     verification above. In the UniFi UI, make sure at the same time that
-     Qoax VPS and SUGAMING VPS are in Internal, that the `Qoax` and
-     `SUGAMING` zones are gone, and that each ingress policy from step 3 is
-     enabled with its earlier source, destinations and ports. Do step 6 of
-     the verification when the next pull request comes.
+  5. Directly after the revert's apply, run steps 1 to 5 of
+     [Verification after an apply that changes the zones](#verification-after-an-apply-that-changes-the-zones).
+     In the UniFi UI, make sure at the same time that Qoax VPS and SUGAMING
+     VPS are in Internal, that the `Qoax` and `SUGAMING` zones are gone, and
+     that each ingress policy from step 3 is enabled with its earlier
+     source, destinations and ports. Do step 6 of that verification when
+     the next pull request comes.
   6. Port 4001 on `qoax-broadcast` is open again to Main and the VPNs, until
      qoax-infrastructure removes its host rule
      (`nixos/hosts/qoax-broadcast/ontime.nix`).
+
+## Verification of the member VPN
+
+Do these checks after the apply that imports the WireGuard VM's forward and
+reservation, and after each change to them. The import changes nothing on
+the controller, so the checks also test the forward from the controller
+session ([unifi-browser-changes.md](unifi-browser-changes.md)). Keep a member's test peer and a test
+peer that sends everything into the tunnel ready
+(qoax-infrastructure `docs/qoax-member-vpn.md`, "Checks"). That document has
+the full list, and it stays when a rollback deletes this file. Dmz's
+predefined policies block Dmz → Internal, so the checks also apply after a
+rollback of the zones.
+
+A blocked TCP check must time out. A refusal means that the packet arrived.
+
+1. In the UniFi UI, open Settings → Policy Engine → Policy Table. "Allow Port
+   Forward qoax-member-vpn WireGuard" must show External → Dmz, UDP 443, to
+   `192.168.12.17`. No user ALLOW policy may name `192.168.12.17`.
+2. Connect a member peer from outside the home, for example from a phone on
+   mobile data. On the VM, `wg show` must give a recent handshake for that
+   peer.
+3. From the peer, open a service on Qoax Public Servers, for example the SRT
+   relay on UDP 8890 at `192.168.12.23` with an SRT client. It must answer.
+   Then run `nc -vz -w 3 192.168.12.23 22`. It must fail, because the relay's
+   source filter has no member list.
+4. From the peer, run `nc -vz -w 3 192.168.10.15 22` and
+   `nc -vz -w 3 192.168.10.24 22`. Both must time out.
+5. From the same peer, each of these must time out:
+   `nc -vz -w 3 192.168.10.24 4001` (Ontime),
+   `nc -vz -w 3 192.168.10.31 6443` (the k3s API),
+   `nc -vz -w 3 192.168.10.31 443` (a qoaxhack node) and
+   `nc -vz -w 3 192.168.12.1 443` (the UniFi console on VLAN 12's gateway
+   address).
+6. From the test peer that sends everything into the tunnel
+   (`AllowedIPs = 0.0.0.0/0`), each of these must fail:
+   `nc -vz -w 3 192.168.5.10 8006`, `nc -vz -w 3 192.168.5.10 22`,
+   `nc -vz -w 3 192.168.5.15 22`, `nc -vz -w 3 192.168.1.1 443`,
+   `nc -vz -w 3 192.168.13.15 22`, `nc -vz -w 3 192.168.4.16 443`,
+   `nc -vz -w 3 192.168.4.16 8405` and `curl -m 5 -sS https://1.1.1.1`.
+7. At the next WAN failover test, `vpn.qo.ax` must move to WAN2 within about
+   three minutes ([wan-dns.md](wan-dns.md)), and a peer must connect again.
