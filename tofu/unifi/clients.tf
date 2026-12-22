@@ -59,6 +59,18 @@ resource "unifi_client" "vaultwarden" {
   allow_existing = true
 }
 
+# Qoax's WireGuard VM for its members, VM 12017, on Qoax Public Servers
+# (docs/tenant-zones.md). Its address is static and outside DHCP. Qoax sets
+# the VM's address in qoax-community/qoax-infrastructure, so a move there
+# must change fixed_ip here too. The forward in port_forwards.tf reads it
+# from here. A replaced VM gets a new MAC, and the reservation then needs it.
+resource "unifi_client" "qoax_member_vpn" {
+  mac            = "bc:24:11:a7:ee:99"
+  name           = "qoax-member-vpn"
+  fixed_ip       = "192.168.12.17"
+  allow_existing = true
+}
+
 locals {
   vaultwarden_vm = jsondecode(file("${path.module}/../../nixos/hosts/vaultwarden/vm.json"))
 }
