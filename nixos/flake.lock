@@ -21,6 +21,22 @@
         "type": "github"
       }
     },
+    "minecraftPkgs": {
+      "locked": {
+        "lastModified": 1798525466,
+        "narHash": "sha256-AV/dLwfn0HGrHFC0+CuFF8jTvdygZOooMIMN8dcycwc=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2b3e32f383b898dd2d63f0133062d3f176925674",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2b3e32f383b898dd2d63f0133062d3f176925674",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1790635395,
@@ -61,6 +77,7 @@
     },
     "root": {
       "inputs": {
+        "minecraftPkgs": "minecraftPkgs",
         "nixpkgs": "nixpkgs",
         "reusables": "reusables",
         "runnerPkgs": "runnerPkgs"

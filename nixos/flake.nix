@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     runnerPkgs.url = "github:NixOS/nixpkgs/048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c";
+    # The Minecraft server's JDK only, from the branch nixos-26.11. An input of
+    # its own, because the server faces the internet and must get a patched JDK
+    # before the other hosts move.
+    minecraftPkgs.url = "github:NixOS/nixpkgs/2b3e32f383b898dd2d63f0133062d3f176925674";
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
@@ -17,6 +21,7 @@
       self,
       nixpkgs,
       runnerPkgs,
+      minecraftPkgs,
       reusables,
     }:
     let
@@ -151,6 +156,18 @@
           ];
         };
 
+        # The Minecraft server at mc.penchev.dev, installed and deployed by
+        # tofu/minecraft.tf (docs/minecraft.md).
+        minecraft = lib.nixosSystem {
+          inherit system;
+          specialArgs.gameJdk = minecraftPkgs.legacyPackages.${system}.jdk25_headless;
+          modules = [
+            reusables.nixosModules.base
+            reusables.nixosModules.proxmox-guest
+            ./hosts/minecraft/configuration.nix
+          ];
+        };
+
         # The ISO an organisation's plane boots before it has a system of its own.
         installer = lib.nixosSystem {
           inherit system;
@@ -188,6 +205,7 @@
         # rejectedFiles run only in checks.ingress (hosts/ingress/haproxy.nix).
         ingress-haproxy = self.nixosConfigurations.ingress.config.system.build.haproxyCheck;
         vaultwarden = self.nixosConfigurations.vaultwarden.config.system.build.toplevel;
+        minecraft = self.nixosConfigurations.minecraft.config.system.build.toplevel;
         installer = self.nixosConfigurations.installer.config.system.build.toplevel;
       };
 
