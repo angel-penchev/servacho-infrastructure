@@ -209,12 +209,20 @@ in
   systemd.services.minecraft = {
     description = "Minecraft server";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "network-online.target" ];
-    requires = [ "minecraft.socket" ];
+    # Not requires: the socket stops with the server, and with requires that stop
+    # cancels the restart after a crash.
+    wants = [
+      "minecraft.socket"
+      "network-online.target"
+    ];
     after = [
       "minecraft.socket"
       "network-online.target"
     ];
+
+    # A deploy restarts this unit in one step. With a stop and a start, it could
+    # stop the socket first, and ExecStop has no console then.
+    stopIfChanged = false;
 
     # Copies, because the server writes to server.properties.
     preStart = ''
