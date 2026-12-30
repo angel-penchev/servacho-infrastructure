@@ -219,22 +219,25 @@ gets.
 Use this on the same VM, or on a new VM after a reinstall. Do the steps as
 root on the VM.
 
-1. Stop the backups, then the server:
+1. Stop the backups and the weekly check, then the server:
 
    ```bash
-   systemctl stop restic-backups-minecraft.timer restic-backups-minecraft.service minecraft-stage.service minecraft-backup-check.service
+   systemctl stop restic-backups-minecraft.timer minecraft-backup-check.timer
+   systemctl stop restic-backups-minecraft.service minecraft-stage.service minecraft-backup-check.service
    systemctl stop minecraft.service
    ```
 
-2. Find the snapshot: `restic-minecraft snapshots`.
+2. Find the snapshot: `restic-minecraft snapshots`. If this step or step 3
+   shows `repository is already locked`, run `restic-minecraft unlock`, which
+   removes the lock of a restic that was killed. If the error stays, a different
+   restic runs. Wait until it ends.
 3. Restore it:
    `restic-minecraft restore <id>:/var/backup/minecraft --target /root/restore --delete --verify`.
    `--delete` removes the files of an earlier try. Without it, two worlds
    mix.
-4. If the error is `repository is already locked`, a different restic runs.
-   Wait until it ends, then do step 3 again. If the command shows a different
-   error, or `/root/restore/world/level.dat` does not exist, do step 3 with a
-   different snapshot, or continue with step 7 to keep the current world.
+4. If the command shows an error, or `/root/restore/world/level.dat` does not
+   exist, do step 3 with a different snapshot, or continue with step 7 to keep
+   the current world.
 5. Move the current world and lists out of the way:
 
    ```bash
@@ -256,8 +259,8 @@ root on the VM.
    cp "$old"/{whitelist,ops,banned-players,banned-ips}.json /var/lib/minecraft/
    ```
 
-7. Start the server and the backups:
-   `systemctl start minecraft.service restic-backups-minecraft.timer`.
+7. Start the server, the backups and the weekly check:
+   `systemctl start minecraft.service restic-backups-minecraft.timer minecraft-backup-check.timer`.
 8. Join the game and make sure that the world is the correct one. If it is
    not, start again from step 1 with a different snapshot.
 9. Delete `/root/restore` and each `/root/before-restore-*`.

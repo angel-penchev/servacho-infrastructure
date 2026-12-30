@@ -220,6 +220,10 @@ in
       "network-online.target"
     ];
 
+    # A deploy restarts this unit in one step. With a stop and a start, it could
+    # stop the socket first, and ExecStop has no console then.
+    stopIfChanged = false;
+
     # Copies, because the server writes to server.properties.
     preStart = ''
       mkdir -p logs

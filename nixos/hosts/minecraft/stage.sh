@@ -136,9 +136,9 @@ while [ "$SECONDS" -lt "$deadline" ]; do
     continue
   fi
   # A line about a player is newer than the flush, so while the journal still
-  # has the flush, it has that line too.
+  # has the flush, it has that line too. A later save does not prove that.
   seen=$(answer "$flushed" 'Saved the game')
-  [ -n "$seen" ] || fail "the journal lost lines during the copy"
+  [ "$seen" = "$saved_at" ] || fail "the journal lost lines during the copy"
   finish
 done
 
