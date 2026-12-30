@@ -8,6 +8,22 @@ Changes were made through the user's authenticated browser session (Chrome, and 
 
 ---
 
+## Session 2026-12-30: the minecraft VM's reservation and its TCP 25565 forward
+
+Made through the controller's REST API from the T3 browser, as a read-modify-write of the client and a create of the forward in the shape of `ingress`. Both were read back over the same endpoints. Before the writes, no other client had `192.168.4.32` as its fixed IP or its last IP, and no forward used TCP 25565.
+
+| Object | Attribute | Was | Now |
+|---|---|---|---|
+| Client `0c79e133-2218-4d2b-82b5-e26844dc2b01` (`bc:24:11:f8:a5:62`, hostname `nixos`, VM 4032) | `name` | unset | `minecraft` |
+| same | `use_fixedip`, `fixed_ip` | `false`, unset | `true`, `192.168.4.32` |
+| Port forward `aee58ecf-013a-49a9-b0e0-c33ebf204dbc` (`Minecraft`) | whole object | none existed | `proto tcp`, `pfwd_interface all`, `destination_ips` `[{any, wan}, {any, wan2}]`, no `destination_ip`, `dst_port 25565`, `fwd 192.168.4.32`, `fwd_port 25565`, `enabled true`, `log false`, `src_limiting_enabled false` |
+
+The reservation sets no `network_id`: the controller takes the network from the address.
+
+**Code.** `clients.tf` declares `unifi_client.minecraft`, with the address from `nixos/hosts/minecraft/vm.json`, and `port_forwards.tf` declares `unifi_port_forward.minecraft` in the same shape as `broadcast_srt`. `tofu/imports_unifi.tf` adopts the client by MAC and the forward by `_id`. The expected plan is 2 to import, 1 to add (the `mc.penchev.dev` record) and no change.
+
+---
+
 ## Session 2026-12-22: the WireGuard VM's reservation and its UDP 443 forward
 
 Made through the controller's REST API from the T3 browser, as a read-modify-write of the client and a create of the forward in the shape of `qoax-broadcast SRT`, for angel-penchev/servacho-infrastructure#140, phase 1. Both were read back over the same endpoints. Before the writes, no client had `192.168.12.17` as its fixed IP or its last IP, and no forward used UDP 443.

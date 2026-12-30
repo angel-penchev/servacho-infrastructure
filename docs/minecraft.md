@@ -17,7 +17,10 @@ Players connect to `mc.penchev.dev` with the game version in
 | The host: the server and its settings, the backup, the firewall, SSH | `nixos/hosts/minecraft/configuration.nix` | tofu, deployed in place |
 | The game, the Fabric loader and the mods, each pinned by hash | `nixos/hosts/minecraft/pins.nix` | a pull request |
 | The JDK | the `minecraftPkgs` input in `nixos/flake.nix` | a pull request |
-| The VM's address, prefix and gateway, their one copy | `nixos/hosts/minecraft/vm.json`, which the host and `tofu/minecraft.tf` read | a pull request |
+| The VM's address, prefix and gateway, their one copy | `nixos/hosts/minecraft/vm.json`, which the host, `tofu/minecraft.tf` and `tofu/unifi/clients.tf` read | a pull request |
+| The reservation of `192.168.4.32` | `unifi_client.minecraft`, `tofu/unifi/clients.tf` | the controller first, then tofu |
+| TCP 25565 on both WANs to the VM | `unifi_port_forward.minecraft`, `tofu/unifi/port_forwards.tf` | the controller first, then tofu |
+| `mc.penchev.dev`, which follows the active WAN | `tofu/dns/follows_wan.tf` ([dns.md](dns.md)) | tofu |
 | The world, the allow list, the operators and the bans | `/var/lib/minecraft` on the VM | the server |
 | The R2 keys and the restic password | `secret/minecraft` in the root OpenBao, and `/var/lib/secrets/minecraft/` on the VM ([Secrets](#secrets)) | by hand. tofu copies them at install only |
 | The off-site backup | R2 bucket `penchev-minecraft-backup` | restic on the VM |
@@ -284,6 +287,8 @@ purpose:
    the guard, and give the id of the snapshot.
 5. Apply. Then restore that snapshot on the new VM
    ([Restoring](#restoring)).
+   If the new VM has a different MAC address, set the reservation to it, on
+   the controller first and then in `tofu/unifi/clients.tf`.
 6. Put `prevent_destroy` back in the next pull request.
 
 ## Updating

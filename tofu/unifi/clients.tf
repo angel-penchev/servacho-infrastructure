@@ -59,6 +59,17 @@ resource "unifi_client" "vaultwarden" {
   allow_existing = true
 }
 
+# The minecraft VM, VM 4032 (docs/minecraft.md). Its address is static in the
+# host configuration, from nixos/hosts/minecraft/vm.json, and inside the DHCP
+# range, as vaultwarden's is. The forward in port_forwards.tf reads it from
+# here. A replaced VM gets a new MAC, and the reservation then needs it.
+resource "unifi_client" "minecraft" {
+  mac            = "bc:24:11:f8:a5:62"
+  name           = "minecraft"
+  fixed_ip       = local.minecraft_vm.address
+  allow_existing = true
+}
+
 # Qoax's WireGuard VM for its members, VM 12017, on Qoax Public Servers
 # (docs/tenant-zones.md). Its address is static and outside DHCP. Qoax sets
 # the VM's address in qoax-community/qoax-infrastructure, so a move there
@@ -73,6 +84,7 @@ resource "unifi_client" "qoax_member_vpn" {
 
 locals {
   vaultwarden_vm = jsondecode(file("${path.module}/../../nixos/hosts/vaultwarden/vm.json"))
+  minecraft_vm   = jsondecode(file("${path.module}/../../nixos/hosts/minecraft/vm.json"))
 }
 
 # USW Pro Max port 12.

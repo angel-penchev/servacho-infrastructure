@@ -15,5 +15,9 @@ locals {
     # gateway forwards 80 and 443 on both WANs (unifi/port_forwards.tf). No
     # AAAA: a port forward is IPv4 only.
     "penchev.dev/bitwarden" = { name = "bitwarden.penchev.dev", ttl = 60, comment = "Vaultwarden on VM 4021, through the ingress VM." }
+
+    # The owner's Minecraft server (docs/minecraft.md). The gateway forwards
+    # TCP 25565 on both WANs. No AAAA: a port forward is IPv4 only.
+    "penchev.dev/mc" = { name = "mc.penchev.dev", ttl = 60, comment = "Minecraft server on VM 4032; TCP 25565." }
   }
 }
