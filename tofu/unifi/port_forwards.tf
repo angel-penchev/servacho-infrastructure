@@ -198,3 +198,34 @@ resource "unifi_port_forward" "qoax_member_vpn" {
     ignore_changes = [wan.interface]
   }
 }
+
+# The owner's Minecraft server (docs/minecraft.md), public as mc.penchev.dev.
+# TCP alone, because the server has query off. No source limit, because
+# players connect from addresses that nobody knows in advance. The host limits
+# the connections of each address, and the server admits only the players on
+# its allow list. On all WANs, so that players can connect again after a
+# failover, when the record follows the active line.
+resource "unifi_port_forward" "minecraft" {
+  name     = "Minecraft"
+  protocol = "tcp"
+
+  wan = {
+    port = "25565"
+  }
+
+  forward = {
+    ip   = unifi_client.minecraft.fixed_ip
+    port = "25565"
+  }
+
+  destination_ips = [
+    { destination_ip = "any", interface = "wan" },
+    { destination_ip = "any", interface = "wan2" },
+  ]
+
+  # FIXME(unifi): as broadcast_srt, the controller stores this rule with
+  #   pfwd_interface "all", which wan.interface cannot declare.
+  lifecycle {
+    ignore_changes = [wan.interface]
+  }
+}

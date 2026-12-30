@@ -33,6 +33,7 @@ free plan allows 100 characters in a comment.
 | `vpn` A, DNS only, TTL 60 | The StKr WireGuard Server on the gateway, UDP 51820 (`tofu/unifi/vpn.tf`). It follows the WAN (below) |
 | `bitwarden` CAA | `issue` for Let's Encrypt, pinned to the vaultwarden VM's ACME account ([vaultwarden.md](vaultwarden.md#the-certificate)) |
 | `bitwarden` A, DNS only, TTL 60 | Vaultwarden on the `vaultwarden` VM, through the ingress VM ([vaultwarden.md](vaultwarden.md)). It follows the WAN (below). It has no AAAA record and no `www.` name |
+| `mc` A, DNS only, TTL 60 | The Minecraft server on the `minecraft` VM, TCP 25565 ([minecraft.md](minecraft.md)). It follows the WAN (below). It has no AAAA record, because a port forward is IPv4 only |
 
 ## Records that follow the WAN
 
