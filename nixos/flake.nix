@@ -34,8 +34,14 @@
         # pages of 4 KiB each. Few free blocks reach 2 MiB after a build.
         boot.kernelParams = [ "page_reporting.page_reporting_order=5" ];
 
-        services.github-runners."${config.servacho.managementPlane.runner.name}".package =
-          runnerPkgs.legacyPackages.${system}.github-runner;
+        services.github-runners."${config.servacho.managementPlane.runner.name}" = {
+          package = runnerPkgs.legacyPackages.${system}.github-runner;
+
+          # A runner that stops between jobs leaves its registration on GitHub.
+          # Without this option, GitHub refuses the next registration because the
+          # name is in use, and the unit fails until someone removes the old one.
+          replace = true;
+        };
       };
 
       # An organisation's plane, installed onto an empty VM disk by

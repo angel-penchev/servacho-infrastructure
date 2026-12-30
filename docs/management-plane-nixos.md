@@ -153,3 +153,9 @@ check the new public key in the VM console before you update that file.
   `github-runner-management-runner.service` and run **Verify management
   runners**. If the root runner cannot take jobs, use the manual NixOS
   switch above. The hosted check can still report the failure.
+- If a job stays queued while the root runner is online and idle, do not
+  restart the runner first. Look at a job of this repository that uses
+  `ubuntu-latest`. If that job waits too, GitHub does not start jobs for the
+  repository, and a restart cannot help. If only self-hosted jobs wait,
+  restart `github-runner-management-runner.service`. The new registration
+  replaces the old one.
