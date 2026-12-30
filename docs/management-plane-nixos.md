@@ -153,3 +153,13 @@ check the new public key in the VM console before you update that file.
   `github-runner-management-runner.service` and run **Verify management
   runners**. If the root runner cannot take jobs, use the manual NixOS
   switch above. The hosted check can still report the failure.
+- If **Watch the runner queue** fails, a job waits and no other job uses the
+  root runner. The check runs each hour on a GitHub-hosted runner.
+  1. Read [githubstatus.com](https://www.githubstatus.com), and its history
+     for that day. A resolved incident can still affect one repository.
+  2. Read the unit's journal. If the last line is `Listening for Jobs`, the
+     runner is healthy and GitHub does not send it the job.
+  3. If the unit failed or the runner is offline, restart
+     `github-runner-management-runner.service`. The new registration
+     replaces the old one.
+  4. Cancel the waiting run, then start it again.

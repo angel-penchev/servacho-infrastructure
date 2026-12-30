@@ -242,8 +242,8 @@ ephemeral runner's first start, so after a reinstall too, and again before it
 expires: with an expired PAT the runner can't register and jobs queue. The
 runner doesn't restart when its configuration changes, so after the deploy
 that turns ephemeral mode on, restart it once from outside a job
-(`systemctl restart github-runner-<name>`) and remove its old, now offline,
-entry in the repository's runner settings.
+(`systemctl restart github-runner-<name>`). The new registration replaces the
+old one, because each plane sets `replace = true`.
 
 ## Removing an organisation
 
