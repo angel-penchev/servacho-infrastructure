@@ -6,8 +6,9 @@ host, UniFi and the VLANs, each organisation's pool, Proxmox user and token,
 the root management plane, every organisation's management plane, the
 ingress VM that routes the internet's 80 and 443 to each tenant by name
 ([docs/ingress.md](docs/ingress.md)), and the owner's own VMs, such as the
-password vault ([docs/vaultwarden.md](docs/vaultwarden.md)). It is applied
-from the root plane.
+password vault ([docs/vaultwarden.md](docs/vaultwarden.md)) and the Minecraft
+server ([docs/minecraft.md](docs/minecraft.md)). It is applied from the root
+plane.
 
 | Repository | Owns | Applied from |
 |---|---|---|

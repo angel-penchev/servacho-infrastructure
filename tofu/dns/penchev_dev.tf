@@ -7,8 +7,7 @@ locals {
       www_a    = { type = "A", name = "www.penchev.dev", content = "192.0.2.1", ttl = 1, proxied = true, comment = "Redirected to GitHub by Cloudflare (dns/redirects.tf); proxied for the redirect to run." }
       eleggo_a = { type = "A", name = "eleggo.penchev.dev", content = "192.0.2.1", ttl = 1, proxied = true, comment = "Redirected to GitHub by Cloudflare (dns/redirects.tf); proxied for the redirect to run." }
 
-      # servacho forwards no port for either name (unifi/port_forwards.tf).
-      mc_a                 = { type = "A", name = "mc.penchev.dev", content = "46.10.181.183", comment = "servacho's WAN1. servacho forwards no port for it." }
+      # servacho forwards no port for this name (unifi/port_forwards.tf).
       os_homework_ollama_a = { type = "A", name = "os-homework-ollama.penchev.dev", content = "46.10.181.183", comment = "servacho's WAN1. servacho forwards no port for it." }
 
       apex_mx          = { type = "MX", name = "penchev.dev", content = "smtp.google.com", priority = 1, comment = "Google Workspace (qo.ax's) receives @penchev.dev mail." }
