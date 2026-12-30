@@ -222,7 +222,7 @@ root on the VM.
 1. Stop the backups, then the server:
 
    ```bash
-   systemctl stop restic-backups-minecraft.timer restic-backups-minecraft.service minecraft-stage.service
+   systemctl stop restic-backups-minecraft.timer restic-backups-minecraft.service minecraft-stage.service minecraft-backup-check.service
    systemctl stop minecraft.service
    ```
 
@@ -231,9 +231,10 @@ root on the VM.
    `restic-minecraft restore <id>:/var/backup/minecraft --target /root/restore --delete --verify`.
    `--delete` removes the files of an earlier try. Without it, two worlds
    mix.
-4. If the command shows an error, or `/root/restore/world/level.dat` does not
-   exist, do step 3 with a different snapshot, or continue with step 7 to keep
-   the current world.
+4. If the error is `repository is already locked`, a different restic runs.
+   Wait until it ends, then do step 3 again. If the command shows a different
+   error, or `/root/restore/world/level.dat` does not exist, do step 3 with a
+   different snapshot, or continue with step 7 to keep the current world.
 5. Move the current world and lists out of the way:
 
    ```bash
@@ -327,6 +328,9 @@ more updates, use the next release's branch.
 
 - **Nobody gets a message when a backup fails.** Look at
   `restic-minecraft snapshots` from time to time.
+- **`minecraft-console stop` restarts the game,** because systemd starts the
+  server again after each end. To stop it, use
+  `systemctl stop minecraft.service`.
 - **A deploy that changes the server's unit restarts the game** without a
   warning to the players. The world is saved first.
 - **The name shows the home's address.** Someone can send more traffic to it

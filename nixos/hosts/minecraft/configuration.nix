@@ -209,8 +209,12 @@ in
   systemd.services.minecraft = {
     description = "Minecraft server";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "network-online.target" ];
-    requires = [ "minecraft.socket" ];
+    # Not requires: the socket stops with the server, and with requires that stop
+    # cancels the restart after a crash.
+    wants = [
+      "minecraft.socket"
+      "network-online.target"
+    ];
     after = [
       "minecraft.socket"
       "network-online.target"

@@ -27,8 +27,12 @@ fail() {
   exit 1
 }
 
-# A last look at the server, because a stop or a start writes to the world.
+# A last look at the server, because a stop or a start writes to the world. A
+# link in the world would be in the snapshot without the files behind it.
 finish() {
+  local links
+  links=$(find "$STAGING_DIR/world" -type l -print -quit)
+  [ -z "$links" ] || fail "the world contains a link: $links"
   [ "$(server)" = "$before" ] || fail "the server started or stopped during the copy"
   exit 0
 }
@@ -37,16 +41,13 @@ cursor() {
   journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p'
 }
 
-# log <cursor> <pattern>: the time of the first line that matches after its
-# prefix. A player's text cannot have the prefix.
-log() {
-  journalctl -q -o short-unix -u minecraft.service "--after-cursor=$1" \
-    --grep="^\[[0-9:]{8}\] \[Server thread/INFO\]: $2\$" |
-    sed -n '1s/ .*//p'
-}
-
+# answer <cursor> <pattern>: the time of the first system message that matches,
+# or nothing. A player's text does not have this prefix. journalctl --grep is
+# not in use, because it fails in the same way for no match and for an error.
 answer() {
-  log "$1" "System chat: ($2)"
+  local lines
+  lines=$(journalctl -q -o short-unix -u minecraft.service "--after-cursor=$1") || return
+  sed -nE "/^[0-9.]+ [^ ]+ [^ ]+: \[[0-9:]{8}\] \[Server thread\/INFO\]: System chat: ($2)\$/{s/ .*//p;q}" <<<"$lines"
 }
 
 # All players and chunks are saved in one tick, so they agree with each other.
@@ -129,10 +130,15 @@ while [ "$SECONDS" -lt "$deadline" ]; do
   # used after the flush. Such a copy would lose or double the items. The time
   # in the journal is some milliseconds late, so the log line counts too.
   players=$(find "$STAGING_DIR/world/players/data" -name '*.dat' -newermt "@$saved_at")
-  if [ -n "$players" ] || [ -n "$(log "$flushed" '.* left the game')" ]; then
+  left=$(answer "$flushed" '.* left the game')
+  if [ -n "$players" ] || [ -n "$left" ]; then
     flush
     continue
   fi
+  # A line about a player is newer than the flush, so while the journal still
+  # has the flush, it has that line too.
+  seen=$(answer "$flushed" 'Saved the game')
+  [ -n "$seen" ] || fail "the journal lost lines during the copy"
   finish
 done
 
