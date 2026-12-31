@@ -3,11 +3,10 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # The release that the hosts move to, one host in each pull request. The
+    # last one makes it nixpkgs.
+    nixpkgsNext.url = "github:NixOS/nixpkgs/nixos-26.11";
     runnerPkgs.url = "github:NixOS/nixpkgs/048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c";
-    # The Minecraft server's JDK only, from the branch nixos-26.11. An input of
-    # its own, because the server faces the internet and must get a patched JDK
-    # before the other hosts move.
-    minecraftPkgs.url = "github:NixOS/nixpkgs/2b3e32f383b898dd2d63f0133062d3f176925674";
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
@@ -20,8 +19,8 @@
     {
       self,
       nixpkgs,
+      nixpkgsNext,
       runnerPkgs,
-      minecraftPkgs,
       reusables,
     }:
     let
@@ -164,9 +163,8 @@
 
         # The Minecraft server at mc.penchev.dev, installed and deployed by
         # tofu/minecraft.tf (docs/minecraft.md).
-        minecraft = lib.nixosSystem {
+        minecraft = nixpkgsNext.lib.nixosSystem {
           inherit system;
-          specialArgs.gameJdk = minecraftPkgs.legacyPackages.${system}.jdk25_headless;
           modules = [
             reusables.nixosModules.base
             reusables.nixosModules.proxmox-guest
