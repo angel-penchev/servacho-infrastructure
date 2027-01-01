@@ -173,9 +173,9 @@ roll_back() {
   if on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
 set -e
 # After the time limit of the apply, its switch still runs here and holds this
-# lock. The new switch would fail. The manual steps in docs/nixos-updates.md use
-# "boot", so this does not stop them.
-pkill -f 'bin/switch-to-configuration switch$' || true
+# lock. The new switch would fail. Only the apply starts a switch through this
+# path. A person's "nixos-rebuild switch" uses the store path.
+pkill -f '^/nix/var/nix/profiles/system/bin/switch-to-configuration switch$' || true
 mkdir -p /run/nixos
 flock -w 60 /run/nixos/switch-to-configuration.lock true
 nix-env -p /nix/var/nix/profiles/system --set "$1"

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ get() { cat "$STATE/$1"; }
 set_() { echo "$2" >"$STATE/$1"; }
 case $script in
   *'nix-env -p'*)
-    if [[ $MODE == hung && $script != *'pkill -f '*'switch-to-configuration switch'*'flock '*'nix-env -p'* ]]; then exit 1; fi
+    if [[ $MODE == hung && $script != *'pkill -f '*'flock '*'nix-env -p'* ]]; then exit 1; fi
     echo "restore $arg" >>"$STATE/log"; set_ profile "$arg" ;;
   *'systemctl reboot'*)
     echo reboot >>"$STATE/log"
@@ -136,6 +137,15 @@ class Deploy(unittest.TestCase):
                 self.assertEqual(log[-len(end) - 1:], [f"restore {OLD}", *end])
                 self.assertEqual(current, OLD)
                 self.assertIn("runs its previous system again", text)
+
+    def test_the_rollback_stops_only_the_switch_of_the_apply(self):
+        pattern, = re.findall(r"^pkill -f '(.+)' ", (HERE / "deploy.sh").read_text(), re.MULTILINE)
+        switch = "bin/switch-to-configuration"
+        self.assertRegex(f"/nix/var/nix/profiles/system/{switch} switch", pattern)
+        for other in (f"/nix/var/nix/profiles/system/{switch} boot", f"/run/current-system/{switch} switch",
+                      f"{OLD}/{switch} switch", "bash -s -- /nix/store/old", f"pkill -f {pattern}"):
+            with self.subTest(other=other):
+                self.assertNotRegex(other, pattern)
 
     def test_an_unreadable_state_is_reported(self):
         result, _, current, text = self.run_deploy("roll", "sick-state")
