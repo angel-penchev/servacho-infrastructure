@@ -17,7 +17,7 @@ get() { cat "$STATE/$1"; }
 set_() { echo "$2" >"$STATE/$1"; }
 case $script in
   *'nix-env -p'*)
-    if [[ $MODE == hung && $script != *'pkill -f bin/switch-to-configuration'*'flock '*'nix-env -p'* ]]; then exit 1; fi
+    if [[ $MODE == hung && $script != *'pkill -f '*'switch-to-configuration switch'*'flock '*'nix-env -p'* ]]; then exit 1; fi
     echo "restore $arg" >>"$STATE/log"; set_ profile "$arg" ;;
   *'systemctl reboot'*)
     echo reboot >>"$STATE/log"

@@ -28,8 +28,11 @@ if [[ ${1:-} == publish ]]; then
     exit 0
   fi
   git fetch --quiet --no-tags origin "$main"
-  if [[ $main == "$BASE" ]] || git merge-base --is-ancestor HEAD "$main"; then
-    echo "::error::The push of the merge failed." >&2
+  # 1 is the answer "no". Git gives another code if it cannot tell.
+  contains=0
+  git merge-base --is-ancestor HEAD "$main" || contains=$?
+  if [[ $main == "$BASE" || $contains != 1 ]]; then
+    echo "::error::The push of the merge failed, or its result is not known." >&2
     exit 1
   fi
   echo "::notice::main moved, so nothing was updated. A later run starts again."

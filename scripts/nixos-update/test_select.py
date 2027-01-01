@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -209,6 +210,20 @@ class Merge(unittest.TestCase):
         self.git("push", "-q", "origin", f"{self.commit('other', '1')}:refs/heads/main")
         self.git("checkout", "-q", merged)
         self.assertNotEqual(self.merge("publish")[0], 0)
+
+    def test_a_git_that_cannot_compare(self):
+        self.git("checkout", "-q", self.base)
+        other = self.commit("other", "1")
+        self.merge()
+        self.git("push", "-q", "origin", f"{other}:refs/heads/main")
+        tools = Path(self.tmp.name, "bin")
+        tools.mkdir()
+        fake = tools / "git"
+        fake.write_text(f'#!/bin/sh\n[ "$1" != merge-base ] || exit 128\nexec "{shutil.which("git")}" "$@"\n')
+        fake.chmod(0o755)
+        code, _, out = self.merge("publish", PATH=f"{tools}:{os.environ['PATH']}")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "")
 
     def test_a_push_that_github_refuses(self):
         self.merge()
