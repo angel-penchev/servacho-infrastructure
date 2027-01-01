@@ -17,8 +17,11 @@ class Discovery(unittest.TestCase):
              "published_at": (now - dt.timedelta(days=days)).isoformat()}
             for v, days in [("2.10.0", 9), ("2.11.0", 1)]
         ]
+        pushes = [{"after": digit * 40, "activity_type": "push",
+                   "timestamp": (now - dt.timedelta(days=days)).isoformat()}
+                  for digit, days in [("b", 1), ("a", 4), ("c", 9)]]
         output = {}
-        with patch.object(update, "api", side_effect=[releases] + [{"sha": "a"*40}] * 3), \
+        with patch.object(update, "api", side_effect=[releases] + [pushes] * 3), \
              patch.object(update, "package_version", side_effect=[current] + channels), \
              patch.object(update, "output", side_effect=output.__setitem__):
             update.discover()
@@ -28,6 +31,7 @@ class Discovery(unittest.TestCase):
         found = self.discover("2.9.9", ["2.10.0", "2.11.0", "2.10.0"])
         self.assertEqual(found["target"], "2.11.0")
         self.assertEqual(found["age"], "9")
+        self.assertEqual(found["rev"], "a" * 40)
 
     def test_no_downgrade_or_unreleased_build(self):
         self.assertNotIn("target", self.discover("2.10.0", ["2.10.0", "2.9.9", "2.12.0"]))

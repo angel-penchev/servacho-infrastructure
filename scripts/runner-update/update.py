@@ -15,6 +15,8 @@ CHANNELS = ("nixos-26.11", "nixos-unstable", "nixpkgs-unstable")
 PACKAGE = "pkgs/by-name/gi/github-runner/package.nix"
 PLANES = {f"{name}-management-plane" for name in ("servacho", "qoax-community", "sugaming")}
 SERVICE = "github-runner-management-runner.service"
+# A bad release is often found in its first days.
+MIN_AGE = dt.timedelta(days=3)
 
 
 def require(condition, reason):
@@ -57,7 +59,17 @@ def package_version(rev):
     return matches[0]
 
 
+def settled_revision(channel, now):
+    """The newest revision that the channel published at least MIN_AGE ago."""
+    for push in api(f"repos/NixOS/nixpkgs/activity?ref=refs/heads/{channel}&per_page=100"):
+        pushed = dt.datetime.fromisoformat(push["timestamp"].replace("Z", "+00:00"))
+        if push["activity_type"] == "push" and now - pushed >= MIN_AGE:
+            return revision(push["after"])
+    raise ValueError(f"{channel} has no revision that is old enough")
+
+
 def discover():
+    now = dt.datetime.now(dt.timezone.utc)
     current = package_version(json.loads(LOCK.read_text())["nodes"]["runnerPkgs"]["locked"]["rev"])
     releases = api("repos/actions/runner/releases?per_page=100")
     published = {r["tag_name"][1:]: dt.datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))
@@ -69,11 +81,11 @@ def discover():
     if version(current) >= version(latest):
         return
     pending = min(date for v, date in published.items() if version(v) > version(current))
-    output("age", str((dt.datetime.now(dt.timezone.utc) - pending).days))
+    output("age", str((now - pending).days))
     candidates = []
     for channel in CHANNELS:
         try:
-            rev = revision(api(f"repos/NixOS/nixpkgs/commits/{channel}")["sha"])
+            rev = settled_revision(channel, now)
             available = package_version(rev)
         except (ValueError, subprocess.CalledProcessError, KeyError):
             print(f"::warning::Could not read {channel}")

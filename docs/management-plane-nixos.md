@@ -85,7 +85,8 @@ runner's own updater. The host's Nixpkgs revision can also have an unsupported
 runner. Thus GitHub-hosted Linux checks the separate `runnerPkgs` input
 against the published releases of `actions/runner`. It checks `nixos-26.11`,
 `nixos-unstable` and `nixpkgs-unstable` and selects the newest published
-runner. It keeps the host packages at their existing revision.
+runner. In each channel it takes the newest revision that is at least three
+days old. It keeps the host packages at their existing revision.
 
 The updater checks that only the three management systems change. On each
 plane, only `github-runner-management-runner.service` can change. The updater
