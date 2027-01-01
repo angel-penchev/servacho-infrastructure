@@ -31,7 +31,7 @@ updates:
       - dependency-name: nixpkgsNext
     # No move to the next NixOS release. It can change data in ways that have
     # no way back, and while its pull request is open, Dependabot opens none
-    # for the current release. The version that Dependabot compares is YY.MM.
+    # for the current release. Change this with the release in flake.nix.
     ignore:
       - dependency-name: nixpkgsNext
-        versions: [">= 20"]
+        versions: ["> 26.11"]

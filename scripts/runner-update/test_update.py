@@ -29,7 +29,7 @@ class Discovery(unittest.TestCase):
 
     def test_newest_channel_and_oldest_pending_release(self):
         found = self.discover("2.9.9", ["2.10.0", "2.11.0", "2.10.0"])
-        self.assertEqual(found["target"], "2.11.0")
+        self.assertEqual(found["target"], "2.10.0")
         self.assertEqual(found["age"], "9")
         self.assertEqual(found["rev"], "a" * 40)
 

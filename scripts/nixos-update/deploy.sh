@@ -1,34 +1,36 @@
 #!/usr/bin/env bash
 # Deploys a checked nixpkgs update from the root plane, in the order of
 # hosts.json, one host at a time:
-#   deploy.sh prepare   checks the hosts and the plan, and changes nothing
+#   deploy.sh prepare   checks the hosts and the plan, and makes the snapshots
 #   deploy.sh roll      updates each host, and stops at the first that fails
 # HOSTS is the list from select_update.py: hosts.json with the store paths of the
-# system before and after the update. The checkout is the merge (merge.sh).
+# system before and after the update. DEADLINE is the end of the night, as a
+# Unix timestamp. The checkout is the merge (merge.sh).
 set -euo pipefail
-: "${HOSTS:?}" "${RUNNER_TEMP:?}"
+: "${HOSTS:?}" "${RUNNER_TEMP:?}" "${DEADLINE:?}"
 
 here=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=scripts/lib/tenant-plane.sh
 source "$here/../lib/tenant-plane.sh"
+pve_token=$("$BAO" kv get -mount=secret -field=api_token proxmox)
 (
   umask 077
-  printf 'Authorization: PVEAPIToken=%s\n' "$("$BAO" kv get -mount=secret -field=api_token proxmox)" >"$work/pve"
+  printf 'Authorization: PVEAPIToken=%s\n' "$pve_token" >"$work/pve"
 )
-pve_node=https://192.168.5.10:8006/api2/json/nodes/Servacho-Gosho
-snapshot_name=nixos_update
+snapshot_prefix=nixos_update_
 
 say() {
   echo "$*"
   echo "$*" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
 
-# Sets name, address, module, vm_id and after from one entry of HOSTS.
+# Sets name, address, module, node, vm_id and after from one entry of HOSTS.
 use_host() {
   local host=$1
   name=$(jq -r .name <<<"$host")
   address=$(jq -r .address <<<"$host")
   module=$(jq -r .module <<<"$host")
+  node=$(jq -r .node <<<"$host")
   vm_id=$(jq -r .vm_id <<<"$host")
   after=$(jq -r .after <<<"$host")
 }
@@ -77,45 +79,63 @@ reboot_host() {
   return 1
 }
 
-# A switch does not replace the running kernel, nor systemd in the initrd.
+# A switch does not replace the running kernel, nor systemd in the initrd. Only
+# a clear answer prevents the restart, so a lost connection causes one.
 needs_reboot() {
-  [[ $(on_host <<'PROBE') == reboot ]]
+  local answer
+  answer=$(
+    on_host <<'PROBE' || true
 for part in kernel initrd kernel-modules; do
-  if [[ $(readlink -f "/run/booted-system/$part") != $(readlink -f "/run/current-system/$part") ]]; then
-    echo reboot
-    exit
-  fi
+  [[ $(readlink -f "/run/booted-system/$part") == $(readlink -f "/run/current-system/$part") ]] || exit 0
 done
+echo same
 PROBE
+  )
+  [[ $answer != same ]]
+}
+
+# Succeeds only when the host itself says that nothing uses it.
+idle() {
+  [[ $(on_host <<<'if busy; then echo busy; else echo idle; fi') == idle ]]
 }
 
 pve() {
-  curl -fsSk -H "@$work/pve" -X "$1" "$pve_node/$2" "${@:3}"
+  curl -sS --fail-with-body --cacert "$here/proxmox-ca.pem" --connect-timeout 10 --max-time 60 \
+    -H "@$work/pve" -X "$1" "https://192.168.5.10:8006/api2/json/nodes/$node/$2" "${@:3}"
 }
 
 pve_task() {
-  local task status try
-  task=$(pve "$@" | jq -er '.data | strings | @uri') || return 1
+  local answer task status try
+  answer=$(pve "$@") || {
+    echo "::error::Proxmox refused the request: $answer"
+    return 1
+  }
+  task=$(jq -er '.data | strings | @uri' <<<"$answer") || return 1
   for ((try = 0; try < 60; try++)); do
     status=$(pve GET "tasks/$task/status") || return 1
     if [[ $(jq -r .data.status <<<"$status") == stopped ]]; then
-      [[ $(jq -r .data.exitstatus <<<"$status") == OK ]]
+      status=$(jq -r .data.exitstatus <<<"$status")
+      [[ $status == OK ]] || echo "::error::The Proxmox task ended with: $status"
+      [[ $status == OK ]]
       return
     fi
     sleep 2
   done
+  echo "::error::The Proxmox task did not end."
   return 1
 }
 
-# Keeps one snapshot, from before the last update.
+# Makes the new snapshot first, then removes those of earlier updates.
 snapshot() {
-  local list
-  list=$(pve GET "qemu/$vm_id/snapshot") || return 1
-  if jq -e --arg name "$snapshot_name" 'any(.data[]; .name == $name)' <<<"$list" >/dev/null; then
-    pve_task DELETE "qemu/$vm_id/snapshot/$snapshot_name" || return 1
-  fi
+  local new old
+  new=$snapshot_prefix$(date -u +%Y%m%d%H%M%S)
   # No vmstate: the VM's memory holds secrets.
-  pve_task POST "qemu/$vm_id/snapshot" --data-urlencode "snapname=$snapshot_name"
+  pve_task POST "qemu/$vm_id/snapshot" --data-urlencode "snapname=$new" || return 1
+  old=$(pve GET "qemu/$vm_id/snapshot" | jq -r --arg prefix "$snapshot_prefix" --arg new "$new" \
+    '.data[].name | select(startswith($prefix) and . != $new)') || return 1
+  for old in $old; do
+    pve_task DELETE "qemu/$vm_id/snapshot/$old" || return 1
+  done
 }
 
 # Plans the given hosts only, and fails if the plan would do more than switch
@@ -126,7 +146,7 @@ checked_plan() {
   tofu -chdir=tofu plan -no-color -input=false -parallelism=2 "${targets[@]}" -out="$plan" || return 1
   if ! tofu -chdir=tofu show -json "$plan" |
     jq -e --argjson hosts "$hosts" -f "$here/plan.jq" >/dev/null; then
-    echo "::error::The plan changes more than the systems of the checked hosts."
+    echo "::error::The plan above does not only switch the checked hosts to the checked systems."
     return 1
   fi
 }
@@ -134,8 +154,6 @@ checked_plan() {
 roll_back() {
   local old=$1
   echo "::error::The update failed on $name."
-  # A tainted resource would make the next apply deploy the failed system again.
-  tofu -chdir=tofu untaint "$module.module.deploy.null_resource.nixos-rebuild" >/dev/null 2>&1 || true
   if on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
 set -e
 nix-env -p /nix/var/nix/profiles/system --set "$1"
@@ -145,6 +163,14 @@ RESTORE
   else
     say "$name failed and did NOT come back with its previous system. It needs a person now."
   fi
+  # A failed switch taints its resource, and the next apply would deploy the
+  # failed system again.
+  if tofu -chdir=tofu show -json |
+    jq -e --arg address "$module.module.deploy.null_resource.nixos-rebuild" \
+      '[.. | objects | select(.address? == $address and .tainted? == true)] != []' >/dev/null &&
+    ! tofu -chdir=tofu untaint "$module.module.deploy.null_resource.nixos-rebuild"; then
+    say "The next OpenTofu apply deploys the failed system to $name again. Untaint its nixos-rebuild first."
+  fi
   exit 1
 }
 
@@ -152,12 +178,9 @@ roll_host() {
   local host=$1 old plan=$RUNNER_TEMP/host.plan
   use_host "$host"
   old=$(current_system)
-  snapshot || {
-    echo "::error::No snapshot of $name, so it was not updated."
-    exit 1
-  }
   checked_plan "[$host]" "$plan"
-  tofu -chdir=tofu apply -no-color -input=false -parallelism=2 "$plan" || roll_back "$old"
+  # The switch runs over SSH without a time limit of its own.
+  timeout -k 2m 30m tofu -chdir=tofu apply -no-color -input=false -parallelism=2 "$plan" || roll_back "$old"
   wait_healthy "$after" || roll_back "$old"
   if needs_reboot; then
     reboot_host || roll_back "$old"
@@ -173,17 +196,33 @@ case ${1:-} in
   prepare)
     for host in "${list[@]}"; do
       use_host "$host"
-      wait_healthy "$(current_system)" || {
+      old=$(current_system)
+      wait_healthy "$old" || {
         echo "::error::$name is not healthy, so nothing was updated."
         exit 1
       }
-      if on_host <<<busy; then
-        say "$name is in use, so nothing was updated. A later run tries again."
-        exit 0
-      fi
     done
     tofu -chdir=tofu init -input=false
     checked_plan "$HOSTS" "$RUNNER_TEMP/all.plan"
+    for host in "${list[@]}"; do
+      use_host "$host"
+      snapshot || {
+        echo "::error::$name has no new snapshot, so nothing was updated."
+        exit 1
+      }
+    done
+    # Last, because the steps before it can take many minutes.
+    for host in "${list[@]}"; do
+      use_host "$host"
+      idle || {
+        say "$name is in use or did not answer, so nothing was updated. A later run tries again."
+        exit 0
+      }
+    done
+    if (($(date +%s) >= DEADLINE)); then
+      say "The night is over, so nothing was updated. A later run tries again."
+      exit 0
+    fi
     echo "ready=true" >>"$GITHUB_OUTPUT"
     ;;
   roll)

@@ -17,8 +17,12 @@ concurrency:
 jobs:
   plan:
     # Dependabot's runs get no secrets. nixos-update.yaml plans its nixpkgs
-    # updates before the merge.
-    if: github.actor != 'dependabot[bot]'
+    # updates before the merge. A fork can remove this condition. Only GitHub's
+    # approval of outside contributors keeps its code off this runner, which can
+    # read the OpenTofu state. Never approve such a run.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, servacho-management-plane]
     env:
       VAULT_ADDR: http://127.0.0.1:8200

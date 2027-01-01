@@ -12,12 +12,26 @@ permissions:
 
 jobs:
   age:
+    # One job for each input, so a red one does not hide the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [nixpkgs, nixpkgsNext]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Keep one input
+        env:
+          INPUT: ${{ matrix.input }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/lock"
+          jq -e --arg input "$INPUT" '.nodes.root.inputs |= {($input): (.[$input] // error("no such input"))}' \
+            nixos/flake.lock > "$RUNNER_TEMP/lock/flake.lock"
       # A new release comes out a month before the support of the last one ends.
       - uses: angel-penchev/infrastructure-reusables/actions/check-nixpkgs@v0.14.0
         with:
+          flake_dir: ${{ runner.temp }}/lock
           min_support_days: "30"

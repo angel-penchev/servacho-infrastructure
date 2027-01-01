@@ -1,14 +1,36 @@
 #!/usr/bin/env bash
-# Checks out the merge of Dependabot's commit into main, as GitHub will make
-# it, and prints its tree. With TREE set, the tree must be that one: each job
-# then works on the files that the first job checked.
+# Merges Dependabot's commit into main:
+#   merge.sh           checks out the merge and prints its tree. With TREE set,
+#                      the tree must be that one: each job then works on the
+#                      files that the first job checked.
+#   merge.sh publish   makes that merge the new main
 set -euo pipefail
 : "${BASE:?commit of main}" "${HEAD:?commit of the pull request}"
 
+if [[ ${1:-} == publish ]]; then
+  : "${GH_TOKEN:?}" "${GITHUB_OUTPUT:?}"
+  # The merge button of GitHub accepts a main that moved, and then main gets a
+  # tree that nobody checked. The lease makes Git compare main with BASE at the
+  # moment of the push.
+  # shellcheck disable=SC2016
+  if git -c credential.helper= \
+    -c credential.helper='!f() { if test "$1" = get; then printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"; fi; }; f' \
+    push --force-with-lease="refs/heads/main:$BASE" origin HEAD:refs/heads/main; then
+    echo "merged=true" >>"$GITHUB_OUTPUT"
+    exit 0
+  fi
+  if [[ $(git ls-remote origin refs/heads/main | cut -f1) != "$BASE" ]]; then
+    echo "::notice::main moved, so nothing was updated. A later run starts again."
+    exit 0
+  fi
+  exit 1
+fi
+
 git fetch --quiet --no-tags origin "$BASE" "$HEAD"
 git checkout --quiet --detach "$BASE"
-git -c user.name=check -c user.email=check@localhost -c core.hooksPath=/dev/null \
-  merge --quiet --no-ff --no-edit "$HEAD" >&2
+git -c user.name='github-actions[bot]' -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+  -c core.hooksPath=/dev/null merge --quiet --no-ff \
+  -m "Merge pull request #${NUMBER:-0} from Dependabot" -m "$(git log -1 --format=%s "$HEAD")" "$HEAD" >&2
 tree=$(git rev-parse 'HEAD^{tree}')
 if [[ -n ${TREE:-} && $tree != "$TREE" ]]; then
   echo "::error::The merge gives another tree than the one that was checked." >&2

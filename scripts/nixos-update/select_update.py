@@ -6,20 +6,21 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from zoneinfo import ZoneInfo
+import time
 
 LOCK = "nixos/flake.lock"
 HOSTS = json.loads(Path(__file__).with_name("hosts.json").read_text())
 LABEL = "nixos-update"
 BOT = "dependabot[bot]"
 MIN_AGE = dt.timedelta(days=3)
-# GitHub starts scheduled runs hours late, so the run checks the time itself.
-NIGHT = range(1, 6)
-ZONE = ZoneInfo("Europe/Sofia")
 
 
 class Refused(ValueError):
-    """The pull request needs a person."""
+    """The pull request needs a person. The workflow opens an issue."""
+
+
+class NotNow(Exception):
+    """A later run can succeed without a person."""
 
 
 def require(condition, reason):
@@ -32,7 +33,13 @@ def run(*args, **kwargs):
 
 
 def api(path):
-    return json.loads(run("gh", "api", path))
+    for attempt in range(4):
+        try:
+            return json.loads(run("gh", "api", path))
+        except subprocess.CalledProcessError:
+            if attempt == 3:
+                raise
+            time.sleep(10 * 2 ** attempt)
 
 
 def output(name, value):
@@ -43,7 +50,10 @@ def output(name, value):
             print(f"{name}={value}", file=out)
 
 
-def check_pull(pull, commits, files, reviews, checks):
+def check_pull(pull, commits, files):
+    """Reviews and checks do not count. Anybody can review a public pull
+    request, and this workflow builds the systems itself. To stop an update,
+    close the pull request."""
     require(pull["state"] == "open" and not pull["draft"] and pull["base"]["ref"] == "main",
             "The pull request is closed, a draft, or not for main")
     require(pull["user"]["login"] == BOT and pull["user"]["type"] == "Bot", "Dependabot did not open it")
@@ -52,14 +62,12 @@ def check_pull(pull, commits, files, reviews, checks):
     require(len(commits) == 1, "It has more than Dependabot's one commit")
     commit = commits[0]
     require(commit["sha"] == pull["head"]["sha"], "Its head moved during the check")
-    require((commit["author"] or {}).get("login") == BOT and commit["commit"]["verification"]["verified"],
-            "Dependabot did not sign its commit")
+    # Anybody can write Dependabot's address as the author. GitHub signs only
+    # the commits that it makes itself, with web-flow as the committer.
+    require((commit["author"] or {}).get("login") == BOT and commit["commit"]["verification"]["verified"]
+            and (commit["committer"] or {}).get("login") == "web-flow", "Dependabot did not make its commit")
     require([f["filename"] for f in files] == [LOCK] and files[0]["status"] == "modified",
             f"It changes more than {LOCK}")
-    require(not any(r["state"] == "CHANGES_REQUESTED" for r in reviews), "A review requests changes")
-    failed = [c["name"] for c in checks
-              if c["conclusion"] not in (None, "success", "neutral", "skipped")]
-    require(not failed, f"A check failed: {', '.join(failed)}")
 
 
 def check_lock(before, after):
@@ -86,10 +94,14 @@ def check_lock(before, after):
 
 def check_age(activity, rev, now):
     """GitHub records the push. A commit date is free text, so it proves nothing."""
-    pushes = [a for a in activity if a["after"] == rev and a["activity_type"] == "push"]
-    require(pushes, "The revision was never published as this NixOS release")
-    published = min(dt.datetime.fromisoformat(a["timestamp"].replace("Z", "+00:00")) for a in pushes)
-    require(now - published >= MIN_AGE, f"The revision is from {published}. Wait three days.")
+    place = next((i for i, a in enumerate(activity) if a["after"] == rev and a["activity_type"] == "push"), None)
+    require(place is not None, "The revision was never published as this NixOS release")
+    # The newest entry is first. NixOS only adds to a release branch, so any
+    # other change after the revision can mean that NixOS withdrew it.
+    require(all(a["activity_type"] == "push" for a in activity[:place]), "NixOS rewrote the release branch")
+    published = dt.datetime.fromisoformat(activity[place]["timestamp"].replace("Z", "+00:00"))
+    if now - published < MIN_AGE:
+        raise NotNow(f"The revision is from {published}. It must be three days old.")
 
 
 def changed(before, after):
@@ -97,7 +109,7 @@ def changed(before, after):
     require(before.keys() == after.keys(), "The list of systems changed")
     names = [k for k in before if before[k] != after[k]]
     hosts = [h for h in HOSTS if h["name"] in names]
-    known = {h["name"] for h in hosts}
+    known = {h["name"] for h in HOSTS}
     # A check that belongs to a host has the host's name in front.
     other = [n for n in names if n not in known and not any(n.startswith(k + "-") for k in known)]
     require(not other, f"It changes systems that are not in hosts.json: {', '.join(other)}")
@@ -111,39 +123,32 @@ def systems():
 
 def merge(base, head):
     """Checks out the merge, as GitHub will make it, and returns its tree."""
-    tree = run("bash", str(Path(__file__).with_name("merge.sh")), env=dict(os.environ, BASE=base, HEAD=head))
+    try:
+        tree = run("bash", str(Path(__file__).with_name("merge.sh")), env=dict(os.environ, BASE=base, HEAD=head))
+    except subprocess.CalledProcessError:
+        raise NotNow("The pull request conflicts with main. Dependabot rebases it.") from None
+    if tree == run("git", "rev-parse", f"{base}^{{tree}}"):
+        raise NotNow("main already has this revision. Dependabot closes the pull request.")
     require(run("git", "diff", "--name-only", base, "HEAD").splitlines() == [LOCK],
             f"The merge changes more than {LOCK}")
     return tree
 
 
-def deadline(now, scheduled):
-    """The deploy can wait behind other runs, so it also needs the end of the night."""
-    if not scheduled:
-        return now + dt.timedelta(hours=3)
-    return now.astimezone(ZONE).replace(hour=NIGHT.stop, minute=0, second=0, microsecond=0)
-
-
 def select(now):
     repo = os.environ["GITHUB_REPOSITORY"]
-    scheduled = os.environ["GITHUB_EVENT_NAME"] == "schedule"
-    if scheduled and now.astimezone(ZONE).hour not in NIGHT:
-        print("It is not night in Sofia.")
-        return
     issues = api(f"repos/{repo}/issues?state=open&labels={LABEL}")
     if issues:
-        print(f"::warning::The updates wait until issue #{issues[0]['number']} is closed.")
-        return
+        raise NotNow(f"The updates wait until issue #{issues[0]['number']} is closed.")
     pulls = [p for p in api(f"repos/{repo}/pulls?state=open&base=main&per_page=100")
              if p["user"]["login"] == BOT and p["head"]["ref"].startswith("dependabot/nix/")]
-    if not pulls:
-        print("Dependabot has no nixpkgs update open.")
-        return
-    require(len(pulls) == 1, "Dependabot has more than one nixpkgs update open")
-    number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
+    if len(pulls) != 1:
+        raise NotNow(f"Dependabot has {len(pulls)} nixpkgs updates open.")
+    number = pulls[0]["number"]
     path = f"repos/{repo}/pulls/{number}"
-    check_pull(api(path), api(f"{path}/commits"), api(f"{path}/files"), api(f"{path}/reviews?per_page=100"),
-               api(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"])
+    output("number", str(number))
+    pull = api(path)
+    head = pull["head"]["sha"]
+    check_pull(pull, api(f"{path}/commits"), api(f"{path}/files"))
     base = api(f"repos/{repo}/branches/main")["commit"]["sha"]
     run("git", "fetch", "--no-tags", "origin", base)
     run("git", "checkout", "--detach", base)
@@ -152,14 +157,19 @@ def select(now):
     ref, rev = check_lock(lock, json.loads(Path(LOCK).read_text()))
     check_age(api(f"repos/NixOS/nixpkgs/activity?ref=refs/heads/{ref}&per_page=100"), rev, now)
     names, hosts = changed(old, systems())
-    for name, value in [("number", str(number)), ("head", head), ("base", base), ("tree", tree),
-                        ("deadline", str(int(deadline(now, scheduled).timestamp()))),
-                        ("checks", json.dumps(names)), ("hosts", json.dumps(hosts, separators=(",", ":")))]:
+    if not hosts:
+        raise NotNow("The revision changes no host.")
+    for name, value in [("head", head), ("base", base), ("tree", tree), ("checks", json.dumps(names)),
+                        ("hosts", json.dumps(hosts, separators=(",", ":")))]:
         output(name, value)
+    output("ready", "true")
 
 
 if __name__ == "__main__":
     try:
         select(dt.datetime.now(dt.timezone.utc))
+    except NotNow as reason:
+        print(f"::notice::{reason}")
     except Refused as error:
+        output("refused", str(error))
         raise SystemExit(f"::error::{error}")

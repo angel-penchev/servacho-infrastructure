@@ -131,7 +131,7 @@ check the new public key in the VM console before you update that file.
 
 - If the hosted check reports a packaging delay, compare the
   [GitHub releases](https://github.com/actions/runner/releases) with the
-  Nixpkgs package. The check fails after seven days without a newer package.
+  Nixpkgs package. The check fails after ten days without a newer package.
   A later release does not reset that period. The check also reports an
   incomplete apply or no successful verification of the current pin in
   seven days. Use GitHub Actions failure notifications for these alerts.

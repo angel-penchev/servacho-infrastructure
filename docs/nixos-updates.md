@@ -6,7 +6,7 @@ The hosts get security updates without a person. Three parts do this:
 |---|---|---|
 | Dependabot, `.github/dependabot.yml` | Weekly | Opens a pull request that moves `nixpkgsNext` in `nixos/flake.lock` |
 | [Update the NixOS hosts](../.github/workflows/nixos-update.yaml) | Each night | Checks, builds, merges and deploys that pull request |
-| [Check the age of NixOS](../.github/workflows/nixpkgs-age.yaml) | Mondays | Fails when a nixpkgs branch in the lock is older than 21 days, or has less than 30 days of support left |
+| [Check the age of NixOS](../.github/workflows/nixpkgs-age.yaml) | Mondays | Fails when a nixpkgs branch in the lock is older than 21 days, or has less than 30 days of support left. It has one result for each branch. `nixpkgs` stays red until no host uses 26.05 |
 
 [hosts.json](../scripts/nixos-update/hosts.json) names the hosts that this
 covers, in the order of the deploy. An update that changes any other system
@@ -23,6 +23,10 @@ because its author writes it. Dependabot waits, and
 again. The updater of the management runners waits for three days too
 ([management-plane-nixos.md](management-plane-nixos.md#automatic-runner-updates)).
 
+The wait has one limit. NixOS repairs a bad release with a newer commit, and
+nothing tells the workflow that the older one was bad. To stop an update, close
+Dependabot's pull request.
+
 The wait also delays urgent fixes. To deploy one immediately, open a pull
 request that moves the lock, and merge it:
 
@@ -35,54 +39,82 @@ cd nixos && nix flake update nixpkgsNext
 1. The run stops if it is not between 01:00 and 06:00 in Sofia, or if an issue
    with the label `nixos-update` is open. GitHub starts scheduled runs hours
    late, so one night can pass without a run.
-2. It checks the pull request. Dependabot must be its author and must sign its
-   one commit. Only the revision of one NixOS release branch can change.
+2. It checks the pull request. Dependabot must be its author, and GitHub must
+   have signed its one commit. Only the revision of one NixOS release branch
+   can change. Reviews do not count, because anybody can review a public pull
+   request.
 3. GitHub's machines build each changed system. They get no secrets.
-4. The root plane checks that each host is healthy and not in use, and that the
-   OpenTofu plan only switches these hosts. If players are on the Minecraft
-   server, the night ends here.
-5. It merges the pull request.
-6. For each host, one after the other, it does these steps:
-   1. It makes the Proxmox snapshot `nixos_update`. This replaces the snapshot
-      of the last update.
-   2. It deploys the system and checks the host.
-   3. If the kernel or the initrd changed, it restarts the host and checks it
-      again.
+4. The root plane checks that each host is healthy and that the OpenTofu plan
+   only switches these hosts. It makes a Proxmox snapshot of each host, and
+   removes the one of the last update.
+5. The night ends here if it is later than 06:00, if someone plays on the
+   Minecraft server, or if its backup runs.
+6. It makes the checked merge the new `main`. If `main` moved, the night ends
+   here.
+7. For each host, one after the other, it deploys the system and checks the
+   host. If the kernel or the initrd changed, it restarts the host and checks it
+   again.
 
 A restart of the Minecraft VM takes the game offline for about 25 seconds.
 
+A failure before step 6 changes no host. The run is red, and the next run tries
+again.
+
 ## When an update fails
 
-The host goes back to its previous system and restarts. The hosts after it in
-the list are not touched. An issue with the label `nixos-update` opens, and
-the updates stop until someone closes it.
+After step 6, a failure opens an issue with the label `nixos-update`. The
+updates stop until someone closes it. An issue also opens if step 2 refuses the
+pull request. Then nothing changed.
 
-1. Read the run that the issue names.
-2. If the host did not come back, select the previous generation in its GRUB
-   menu, in the Proxmox console.
-3. If the host still does not start, go back to the snapshot. **This loses all
-   data that the host wrote after the snapshot.** On the Proxmox host:
+The host that failed goes back to its previous system and restarts. The hosts
+after it in the list are not touched. `main` already has the new revision, so
+**the next apply deploys it to each host that the run did not reach**, without a
+health check or a restart. Until step 5 below, merge nothing else.
+
+1. Read the run that the issue names. Do not run its failed jobs again, because
+   they cannot continue a deploy.
+2. If the host does not answer, restart it with `qm reset <vmid>` on the
+   Proxmox host. In its console, select the previous generation in the GRUB
+   menu. This choice is for one start only. To keep it, run this as root on the
+   host:
 
    ```bash
-   qm rollback <vmid> nixos_update && qm start <vmid>
+   old=$(readlink /run/current-system)
+   nix-env -p /nix/var/nix/profiles/system --set "$old"
+   "$old/bin/switch-to-configuration" boot
    ```
 
-4. Do not merge another pull request before the cause is known. `main` already
-   has the new revision, so the next apply deploys it to each host that the
-   run did not reach.
-5. Close the issue. The host that went back stays on its previous system until
-   the next update, because the OpenTofu state already names the new one.
+3. If the host still does not start, go back to the snapshot. **This loses all
+   data that the host wrote after the snapshot.** `qm listsnapshot <vmid>` gives
+   the name:
+
+   ```bash
+   qm rollback <vmid> nixos_update_<time> && qm start <vmid>
+   ```
+
+4. If the revision is bad, revert the merge in a pull request. The plan shows
+   each host that changes. Without the revert, each later change to a host's
+   configuration deploys the bad revision to it again.
+5. If the revision is good and the run did not reach the host, make a snapshot,
+   start **OpenTofu Apply** on `main`, then restart the host.
+6. Close the issue.
 
 ## Adding a host
 
 The host must use `nixpkgsNext`. In one pull request:
 
-1. Add it to `hosts.json`, with its OpenTofu module, address and VM id.
+1. Add it to `hosts.json`, with its OpenTofu module, address, Proxmox node and
+   VM id. A host that can be busy comes first, because only the time before the
+   merge waits for it.
 2. Write `scripts/nixos-update/hosts/<name>.sh`. `busy` succeeds when a
    restart would disturb someone. `healthy` succeeds when the service does its
    work, not only when its unit runs.
 3. Add the host's public SSH key to `known_hosts` in the same directory. Check
    the key in the VM's console.
+
+Do not add a host whose service changes its data at start in a way that the
+previous version cannot read. Going back to the previous system keeps the
+changed data.
 
 The management planes cannot join yet. The root plane runs the deploy, so it
 cannot restart itself in the middle of a run. OpenBao is also sealed after a
@@ -97,5 +129,5 @@ release ends. Then move the hosts one at a time, each in its own pull request.
 ## Trying a change to the workflow
 
 Start **Update the NixOS hosts** by hand on `main` and keep **dry_run**
-selected. It does steps 2 to 4 at any time of day. Without an open pull request
-from Dependabot, it stops after step 1.
+selected. It does steps 2 to 5 at any time of day, and it makes the snapshots. Without an
+open pull request from Dependabot, it stops after step 1.

@@ -1,8 +1,10 @@
 import copy
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -32,9 +34,9 @@ class Pull(unittest.TestCase):
         self.args = dict(
             pull={"state": "open", "draft": False, "base": {"ref": "main", "repo": REPO},
                   "head": {"sha": "h", "repo": REPO}, "user": {"login": select.BOT, "type": "Bot"}},
-            commits=[{"sha": "h", "author": {"login": select.BOT}, "commit": {"verification": {"verified": True}}}],
-            files=[{"filename": select.LOCK, "status": "modified"}],
-            reviews=[], checks=[{"name": "a", "conclusion": "success"}, {"name": "b", "conclusion": None}])
+            commits=[{"sha": "h", "author": {"login": select.BOT}, "committer": {"login": "web-flow"},
+                      "commit": {"verification": {"verified": True}}}],
+            files=[{"filename": select.LOCK, "status": "modified"}])
 
     def refused(self, **change):
         with self.assertRaises(select.Refused):
@@ -52,14 +54,14 @@ class Pull(unittest.TestCase):
         self.refused(commits=[commit, commit])
         self.refused(commits=[commit | {"sha": "other"}])
         self.refused(commits=[commit | {"author": None}])
+        self.refused(commits=[commit | {"committer": {"login": "mallory"}}])
+        self.refused(commits=[commit | {"committer": None}])
         self.refused(commits=[commit | {"commit": {"verification": {"verified": False}}}])
 
-    def test_refuses_other_files_reviews_and_failures(self):
+    def test_refuses_other_files(self):
         lock_file = self.args["files"][0]
         self.refused(files=[lock_file, {"filename": "nixos/flake.nix", "status": "modified"}])
         self.refused(files=[])
-        self.refused(reviews=[{"state": "CHANGES_REQUESTED"}])
-        self.refused(checks=[{"name": "a", "conclusion": "failure"}])
 
 
 class Lock(unittest.TestCase):
@@ -97,15 +99,22 @@ class Lock(unittest.TestCase):
 
 
 class Age(unittest.TestCase):
-    def check(self, days, kind="push", rev="b" * 40):
-        stamp = (NOW - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        select.check_age([{"after": "b" * 40, "activity_type": kind, "timestamp": stamp}], rev, NOW)
+    def check(self, *history, rev="b" * 40):
+        select.check_age([{"after": digit * 40, "activity_type": kind,
+                           "timestamp": (NOW - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                          for digit, days, kind in history], rev, NOW)
 
     def test_three_days(self):
-        self.check(3)
-        for args in ((2.9,), (9, "force_push"), (9, "push", "a" * 40)):
-            with self.subTest(args=args), self.assertRaises(select.Refused):
-                self.check(*args)
+        self.check(("c", 1, "push"), ("b", 3, "push"), ("a", 9, "push"))
+        with self.assertRaises(select.NotNow):
+            self.check(("b", 2.9, "push"))
+
+    def test_withdrawn_or_unknown(self):
+        for history in ([("a", 2, "force_push"), ("b", 4, "push")], [("a", 4, "push")], [("b", 4, "force_push")], []):
+            with self.subTest(history=history), self.assertRaises(select.Refused):
+                self.check(*history)
+        # NixOS published it again.
+        self.check(("b", 4, "push"), ("a", 5, "force_push"), ("b", 6, "push"))
 
 
 class Systems(unittest.TestCase):
@@ -122,28 +131,80 @@ class Systems(unittest.TestCase):
                     select.changed(before, after)
 
 
-class Time(unittest.TestCase):
-    def outcome(self, now, event="schedule", issues=()):
-        seen = []
-        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_EVENT_NAME": event}
-        with patch.dict("os.environ", env), \
-             patch.object(select, "api", side_effect=lambda p: seen.append(p) or (list(issues) if "issues" in p else [])):
-            select.select(now)
-        return len(seen)
+class Waiting(unittest.TestCase):
+    def reason(self, issues=(), pulls=()):
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}), \
+             patch.object(select, "api", side_effect=lambda path: list(issues if "/issues?" in path else pulls)):
+            with self.assertRaises(select.NotNow) as caught:
+                select.select(NOW)
+        return str(caught.exception)
 
-    def test_night_in_sofia(self):
-        self.assertEqual(self.outcome(NOW), 2)
-        self.assertEqual(self.outcome(NOW.replace(hour=8)), 0)
-        self.assertEqual(self.outcome(NOW.replace(hour=8), "workflow_dispatch"), 2)
-        # 04:00 UTC is 06:00 in winter and 07:00 in summer.
-        self.assertEqual(self.outcome(NOW.replace(hour=4)), 0)
-        self.assertEqual(self.outcome(NOW.replace(month=7, hour=22)), 2)
+    def test_waits_without_an_error(self):
+        pull = {"number": 2, "user": {"login": select.BOT}, "head": {"ref": "dependabot/nix/nixos/x"}}
+        self.assertIn("issue #1", self.reason(issues=[{"number": 1}], pulls=[pull]))
+        self.assertIn("has 0", self.reason(pulls=[pull | {"user": {"login": "mallory"}}]))
+        self.assertIn("has 2", self.reason(pulls=[pull, pull]))
 
-    def test_an_open_issue_stops_the_updates(self):
-        self.assertEqual(self.outcome(NOW, issues=[{"number": 1}]), 1)
+    def test_retries_github(self):
+        answers = [subprocess.CalledProcessError(1, "gh"), "[]"]
+        with patch.object(select, "run", side_effect=answers), patch.object(select.time, "sleep"):
+            self.assertEqual(select.api("x"), [])
 
-    def test_deadline(self):
-        self.assertEqual(select.deadline(NOW, True), NOW.replace(hour=4, minute=0))
+
+class Merge(unittest.TestCase):
+    """merge.sh on a real repository, with another one as GitHub."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = str(Path(self.tmp.name, "work"))
+        origin = str(Path(self.tmp.name, "origin"))
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
+        subprocess.run(["git", "-C", origin, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+        subprocess.run(["git", "clone", "-q", origin, self.work], check=True, capture_output=True)
+        self.base = self.commit("lock", "1")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.head = self.commit("lock", "2")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/bot")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", self.work, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                                       text=True).strip()
+
+    def commit(self, name, text):
+        Path(self.work, name).write_text(text)
+        self.git("add", name)
+        self.git("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "build: x")
+        return self.git("rev-parse", "HEAD")
+
+    def merge(self, *args, **env):
+        out = Path(self.tmp.name, "output")
+        out.write_text("")
+        done = subprocess.run(["bash", str(Path(__file__).with_name("merge.sh").resolve()), *args], cwd=self.work,
+                              env=os.environ | {"BASE": self.base, "HEAD": self.head, "GH_TOKEN": "secret",
+                                                "GITHUB_OUTPUT": str(out)} | env, text=True, capture_output=True)
+        self.assertNotIn("secret", done.stdout + done.stderr)
+        return done.returncode, done.stdout.strip(), out.read_text()
+
+    def main(self):
+        return self.git("ls-remote", "origin", "refs/heads/main").split()[0]
+
+    def test_publishes_the_checked_merge(self):
+        code, tree, _ = self.merge()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.merge(TREE=tree)[0], 0)
+        self.assertNotEqual(self.merge(TREE="0" * 40)[0], 0)
+        self.assertEqual(self.merge("publish")[::2], (0, "merged=true\n"))
+        self.assertEqual(self.main(), self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.git("rev-parse", "HEAD^1", "HEAD^2").split(), [self.base, self.head])
+
+    def test_leaves_a_main_that_moved(self):
+        self.git("checkout", "-q", self.base)
+        other = self.commit("other", "1")
+        self.merge()
+        self.git("push", "-q", "origin", f"{other}:refs/heads/main")
+        self.assertEqual(self.merge("publish")[::2], (0, ""))
+        self.assertEqual(self.main(), other)
 
 
 class SavedPlan(unittest.TestCase):
@@ -172,11 +233,15 @@ class SavedPlan(unittest.TestCase):
                        {"actions": ["no-op"], "importing": {"id": "1"}}):
             extra = self.plan["resource_changes"] + [vm | {"change": change}]
             self.assertFalse(self.accepted(self.plan | {"resource_changes": extra}))
-        for change in ({"resource_drift": [{}]}, {"checks": [{"status": "fail"}]}, {"errored": True},
+        for change in ({"deferred_changes": [{}]}, {"checks": [{"status": "fail"}]}, {"errored": True},
                        {"output_changes": {"a": {"actions": ["update"]}}},
                        {"resource_changes": self.plan["resource_changes"][:1]}):
             with self.subTest(change=change):
                 self.assertFalse(self.accepted(self.plan | change))
+
+    def test_no_hosts(self):
+        self.hosts = []
+        self.assertFalse(self.accepted(self.plan | {"resource_changes": []}))
 
     def test_another_system(self):
         plan = copy.deepcopy(self.plan)

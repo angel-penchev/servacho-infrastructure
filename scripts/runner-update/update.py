@@ -63,7 +63,9 @@ def settled_revision(channel, now):
     """The newest revision that the channel published at least MIN_AGE ago."""
     for push in api(f"repos/NixOS/nixpkgs/activity?ref=refs/heads/{channel}&per_page=100"):
         pushed = dt.datetime.fromisoformat(push["timestamp"].replace("Z", "+00:00"))
-        if push["activity_type"] == "push" and now - pushed >= MIN_AGE:
+        # NixOS only adds to a channel. Another change can withdraw a revision.
+        require(push["activity_type"] == "push", f"{channel} was rewritten")
+        if now - pushed >= MIN_AGE:
             return revision(push["after"])
     raise ValueError(f"{channel} has no revision that is old enough")
 
@@ -91,9 +93,11 @@ def discover():
             print(f"::warning::Could not read {channel}")
             continue
         print(f"{channel} offers {available}")
-        if available in published:
+        if available in published and now - published[available] >= MIN_AGE:
             candidates.append((available, rev))
-    require(candidates, "No published GitHub runner found in Nixpkgs")
+    if not candidates:
+        print("::warning::No channel offers a published GitHub runner that is old enough")
+        return
     available, rev = max(candidates, key=lambda pair: version(pair[0]))
     if version(available) > version(current):
         output("rev", rev)

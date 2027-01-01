@@ -3,6 +3,7 @@
     "name": "minecraft",
     "module": "module.minecraft",
     "address": "192.168.4.32",
+    "node": "Servacho-Gosho",
     "vm_id": 4032
   }
 ]
