@@ -7,6 +7,13 @@
     "vm_id": 4032
   },
   {
+    "name": "os-tues",
+    "module": "module.os_tues",
+    "address": "192.168.4.31",
+    "node": "Servacho-Gosho",
+    "vm_id": 4031
+  },
+  {
     "name": "vaultwarden",
     "module": "module.vaultwarden",
     "address": "192.168.4.21",

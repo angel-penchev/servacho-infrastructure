@@ -274,6 +274,17 @@ set with that in mind:
   connections in quick succession. A guessing bot reaches that; a class
   mistyping passwords doesn't. The home networks are exempt.
 
+## Updates
+
+The host gets its updates at night, without a person
+([nixos-updates.md](nixos-updates.md)). An update can restart the VM, which ends
+each login and each program that a student left behind. The workflow waits while
+a terminal had input or output in the last 30 minutes.
+
+A program that a student compiled uses the glibc of that day. An update can
+bring another one, and the weekly `nix-gc` removes the old one with the old
+system. Then the program does not start, and the student must compile it again.
+
 ## Known gaps
 
 - **`.31` is inside Public Servers' DHCP range** (`.6`–`.254`). Either

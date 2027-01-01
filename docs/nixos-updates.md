@@ -48,7 +48,7 @@ cd nixos && nix flake update nixpkgsNext
    only switches these hosts. It makes a Proxmox snapshot of each host, and
    removes the one of the last update.
 5. The night ends here if it is later than 06:00, if someone plays on the
-   Minecraft server, or if its backup runs.
+   Minecraft server, if its backup runs, or if a student uses os-tues.
 6. It makes the checked merge the new `main`. If `main` moved, the night ends
    here.
 7. For each host, one after the other, it deploys the system and checks the
