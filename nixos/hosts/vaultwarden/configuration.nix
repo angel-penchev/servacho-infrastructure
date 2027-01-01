@@ -4,7 +4,12 @@
 # The ingress VM passes 443 through by SNI and 80 by Host, each with a PROXY
 # v2 header. nginx ends TLS here and sends the requests to Vaultwarden on
 # loopback. A nightly restic run copies a consistent backup to Cloudflare R2.
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # The one copy of the VM's address, which tofu/vaultwarden.tf reads too.
   vm = lib.importJSON ./vm.json;
@@ -25,6 +30,8 @@ let
   # .backup of the database and a copy of every other file in the data
   # directory, so restic never reads the live database or its WAL.
   backupDir = "/var/backup/vaultwarden";
+  # Copies of the database from before each new version (database.sh).
+  copiesDir = "/var/lib/vaultwarden-copies";
   # Where lego keeps the ACME account. A CAA accounturi record can pin this
   # account, so a restore must bring it back, or no certificate is issued.
   acmeAccounts = "/var/lib/acme/.lego/accounts";
@@ -68,6 +75,17 @@ in
         exit 1
       fi
     ''}"
+    "${pkgs.runtimeShell} ${./database.sh}"
+  ];
+  systemd.services.vaultwarden.path = [ pkgs.sqlite ];
+  systemd.services.vaultwarden.environment = {
+    DATA_DIR = dataDir;
+    COPIES_DIR = copiesDir;
+    PROGRAM = config.systemd.services.vaultwarden.serviceConfig.ExecStart;
+  };
+  systemd.services.vaultwarden.serviceConfig.StateDirectory = lib.mkForce [
+    (baseNameOf dataDir)
+    (baseNameOf copiesDir)
   ];
 
   services.nginx = {
@@ -122,11 +140,50 @@ in
   };
 
   security.acme.acceptTerms = true;
-  # Exit 10 means that the first order failed and the self-signed
-  # certificate stays. That is the normal result while the name points
-  # elsewhere, and it must not fail a deploy. A failed renewal of a real
-  # certificate exits 11, and still fails the unit.
-  systemd.services."acme-order-renew-${domain}".serviceConfig.SuccessExitStatus = [ 10 ];
+  # Exit 10 means that an order failed and lego has no certificate to renew.
+  # The certificate in use stays, self-signed or real. That is the normal result
+  # on a new VM until its ACME account is restored, and it must not fail a
+  # deploy. .github/workflows/certificates.yaml sees a certificate that gets old.
+  #
+  # A failed renewal exits 11. With the module's restart, the unit would then
+  # never count as failed. The daily timer tries again.
+  systemd.services."acme-order-renew-${domain}".serviceConfig = {
+    SuccessExitStatus = [ 10 ];
+    Restart = lib.mkForce "no";
+  };
+
+  # The module's script ignores an error of sqlite. restic would then store the
+  # older copy under a new date, or an empty database. So the older copy goes
+  # aside, and comes back if the new one is not good.
+  systemd.services.backup-vaultwarden.serviceConfig = {
+    ExecStartPre = pkgs.writeShellScript "vaultwarden-before-backup" ''
+      cd ${backupDir}
+      rm -f db.sqlite3-journal
+      # With an older copy aside, db.sqlite3 is from a run that did not end.
+      if [ -e db.sqlite3.old ]; then
+        rm -f db.sqlite3
+      elif [ -e db.sqlite3 ]; then
+        mv db.sqlite3 db.sqlite3.old
+      fi
+    '';
+    ExecStartPost = pkgs.writeShellScript "vaultwarden-check-backup" ''
+      cd ${backupDir}
+      # A new VM has no database yet, and no note of the last version.
+      if [ ! -e ${dataDir}/db.sqlite3 ] && [ ! -e db.sqlite3.old ] && [ ! -e ${copiesDir}/last ]; then
+        exit 0
+      fi
+      if [ -s ${dataDir}/db.sqlite3 ] && [ -s db.sqlite3 ] &&
+        [ "$(sqlite3 db.sqlite3 'PRAGMA quick_check')" = ok ] &&
+        sqlite3 db.sqlite3 'SELECT count(*) FROM ciphers' >/dev/null; then
+        rm -f db.sqlite3.old
+        exit 0
+      fi
+      echo "The copy of the database is not good." >&2
+      rm -f db.sqlite3-journal
+      [ ! -e db.sqlite3.old ] || mv -f db.sqlite3.old db.sqlite3
+      exit 1
+    '';
+  };
 
   services.restic.backups.vaultwarden = {
     repository = "s3:https://f31a5f45e3acc00ea97cbb7a2d52368a.eu.r2.cloudflarestorage.com/penchev-vaultwarden-backup";
@@ -141,6 +198,9 @@ in
       backupDir
       acmeAccounts
     ];
+    # A prune that loses power leaves its lock in R2, and each later backup
+    # would fail. This removes only the locks of processes that ended.
+    backupPrepareCommand = "/run/current-system/sw/bin/restic-vaultwarden unlock";
     # Vaultwarden fetches the icons again, and tmp holds only uploads in
     # progress.
     exclude = [
@@ -148,7 +208,8 @@ in
       "${backupDir}/tmp"
     ];
     timerConfig = {
-      OnCalendar = "03:30";
+      # Before the night's updates (docs/nixos-updates.md).
+      OnCalendar = "20:00";
       RandomizedDelaySec = "30m";
       Persistent = true;
     };

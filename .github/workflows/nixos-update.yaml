@@ -20,6 +20,7 @@ on:
     paths:
       - ".github/workflows/nixos-update.yaml"
       - "scripts/nixos-update/**"
+      - "nixos/hosts/vaultwarden/database.sh"
       - "scripts/lib/tenant-plane.sh"
 
 permissions:
@@ -39,7 +40,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m unittest discover -s scripts/nixos-update
-          shellcheck -x scripts/nixos-update/*.sh scripts/nixos-update/hosts/*.sh
+          shellcheck -x scripts/nixos-update/*.sh scripts/nixos-update/hosts/*.sh nixos/hosts/vaultwarden/database.sh
 
   select:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -116,7 +117,7 @@ jobs:
   deploy:
     needs: [select, build]
     runs-on: [self-hosted, servacho-management-plane]
-    timeout-minutes: 120
+    timeout-minutes: 240
     concurrency:
       # Why queue: max (tofu-apply.yaml).
       group: tofu-state

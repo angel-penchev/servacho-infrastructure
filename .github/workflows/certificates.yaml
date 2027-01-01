@@ -1,0 +1,34 @@
+name: Check the certificates
+
+# A failed order of a certificate can count as a success on the host
+# (nixos/hosts/vaultwarden/configuration.nix). This looks at the result from
+# outside, each day. lego renews when about a third of the lifetime is left,
+# which is 14 days or more.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [bitwarden.penchev.dev]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          for try in 1 2 3; do
+            if timeout 30 openssl s_client -connect "$NAME:443" -servername "$NAME" \
+              -verify_hostname "$NAME" -verify_return_error </dev/null >out 2>err; then break; fi
+            [[ $try != 3 ]] || { cat err; echo "::error::$NAME has no valid certificate, or does not answer."; exit 1; }
+            sleep 60
+          done
+          openssl x509 -in out -noout -issuer -dates
+          openssl x509 -in out -noout -checkend $((12 * 86400)) ||
+            { echo "::error::The certificate of $NAME ends in less than 12 days."; exit 1; }

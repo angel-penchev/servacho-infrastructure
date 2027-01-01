@@ -168,19 +168,25 @@ checked_plan() {
 }
 
 roll_back() {
-  local old=$1 tainted
+  local old=$1 tainted answer=0
   echo "::error::The update failed on $name."
-  if on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
+  on_host "$old" <<'RESTORE' || answer=$?
 set -e
 # After the time limit of the apply, its switch still runs here and holds this
-# lock. The new switch would fail. The manual steps in docs/nixos-updates.md use
-# "boot", so this does not stop them.
-pkill -f 'bin/switch-to-configuration switch$' || true
+# lock. The new switch would fail. Only the apply starts a switch through this
+# path. A person's "nixos-rebuild switch" uses the store path.
+pkill -f '^/nix/var/nix/profiles/system/bin/switch-to-configuration switch$' || true
 mkdir -p /run/nixos
 flock -w 60 /run/nixos/switch-to-configuration.lock true
+# A host with this function can have data that its previous system cannot read.
+# Then the failed system is the better one, until a person looks.
+if declare -F can_return >/dev/null && ! can_return "$1"; then exit 3; fi
 nix-env -p /nix/var/nix/profiles/system --set "$1"
 "$1/bin/switch-to-configuration" boot
 RESTORE
+  if [[ $answer == 3 ]]; then
+    say "$name failed. Its previous system cannot read its data now, so the new system stays. It needs a person now."
+  elif [[ $answer == 0 ]] && reboot_host && wait_healthy "$old"; then
     say "$name failed and runs its previous system again."
   else
     say "$name failed and did NOT come back with its previous system. It needs a person now."
@@ -198,9 +204,15 @@ RESTORE
 }
 
 roll_host() {
-  local host=$1 old plan=$RUNNER_TEMP/host.plan
+  local host=$1 old try plan=$RUNNER_TEMP/host.plan
   use_host "$host"
   old=$(current_system)
+  # Someone can have come after the merge. The host gets the update in the end,
+  # because main already has it.
+  for ((try = 0; try < 30; try++)); do
+    ! idle || break
+    sleep 60
+  done
   checked_plan "[$host]" "$plan"
   # The switch runs over SSH without a time limit of its own.
   timeout -k 2m 30m tofu -chdir=tofu apply -no-color -input=false -parallelism=2 "$plan" || roll_back "$old"
