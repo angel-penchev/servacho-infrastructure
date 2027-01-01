@@ -38,7 +38,7 @@ cd nixos && nix flake update nixpkgsNext
 
 1. The run stops if it is not between 01:00 and 06:00 in Sofia, or if an issue
    with the label `nixos-update` is open. GitHub starts scheduled runs hours
-   late, so one night can pass without a run.
+   late, so some nights pass without a run.
 2. It checks the pull request. Dependabot must be its author, and GitHub must
    have signed its one commit. Only the revision of one NixOS release branch
    can change. Reviews do not count, because anybody can review a public pull

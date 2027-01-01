@@ -16,7 +16,9 @@ arg=${!#}
 get() { cat "$STATE/$1"; }
 set_() { echo "$2" >"$STATE/$1"; }
 case $script in
-  *'nix-env -p'*) echo "restore $arg" >>"$STATE/log"; set_ profile "$arg" ;;
+  *'nix-env -p'*)
+    if [[ $MODE == hung && $script != *'pkill -f bin/switch-to-configuration'*'flock '*'nix-env -p'* ]]; then exit 1; fi
+    echo "restore $arg" >>"$STATE/log"; set_ profile "$arg" ;;
   *'systemctl reboot'*)
     echo reboot >>"$STATE/log"
     if [[ $MODE == dead && $(get profile) == /nix/store/new ]]; then set_ down 1; fi
@@ -28,26 +30,26 @@ case $script in
     if [[ $(get booted) == $(get current) || $MODE == same-kernel ]]; then echo same; fi ;;
   *is-system-running*)
     [[ ! -e $STATE/down && $(get current) == "$arg" ]] || exit 1
-    [[ $MODE != sick-switch || $arg != /nix/store/new ]] || exit 1
+    [[ ($MODE != sick-switch && $MODE != sick-state) || $arg != /nix/store/new ]] || exit 1
     [[ $MODE != sick-boot || $arg != /nix/store/new || $(get booted) != /nix/store/new ]] ;;
-  *'if busy'*) if [[ $MODE == busy ]]; then echo busy; elif [[ $MODE == silent ]]; then exit 255; else echo idle; fi ;;
+  *'if busy'*) if [[ $MODE == busy || ($MODE == joins-late && -s $STATE/log) ]]; then echo busy; elif [[ $MODE == silent ]]; then exit 255; else echo idle; fi ;;
   *'readlink /run/current-system'*) get current ;;
 esac
 '''
 
 TOFU = r'''#!/usr/bin/env bash
 case "$*" in
-  *' show -json') cat "$STATE/tofu.json" ;;
+  *' show -json') [[ $MODE != sick-state ]] || exit 1; cat "$STATE/tofu.json" ;;
   *' show '*) cat "$STATE/plan.json" ;;
   *' apply '*)
     echo apply >>"$STATE/log"
-    if [[ $MODE == sick-apply ]]; then
+    if [[ $MODE == sick-apply || $MODE == hung ]]; then
       echo '{"values":{"root_module":{"child_modules":[{"resources":[{"tainted":true,
         "address":"module.minecraft.module.deploy.null_resource.nixos-rebuild"}]}]}}}' >"$STATE/tofu.json"
       exit 1
     fi
     echo /nix/store/new | tee "$STATE/current" >"$STATE/profile" ;;
-  *' untaint '*) echo untaint >>"$STATE/log" ;;
+  *' untaint '*) echo untaint >>"$STATE/log"; [[ $MODE != sick-state ]] ;;
 esac
 '''
 
@@ -101,9 +103,14 @@ class Deploy(unittest.TestCase):
     def test_prepare_waits(self):
         for args in ({"mode": "busy"}, {"mode": "silent"}, {"deadline": "1"}):
             with self.subTest(args=args):
-                result, _, current, text = self.run_deploy("prepare", **args)
-                self.assertEqual((result, current), (0, OLD))
+                result, log, current, text = self.run_deploy("prepare", **args)
+                self.assertEqual((result, log, current), (0, [], OLD))
                 self.assertNotIn("ready", text)
+
+    def test_prepare_looks_again_after_the_snapshot(self):
+        result, log, _, text = self.run_deploy("prepare", "joins-late")
+        self.assertEqual((result, log[0]), (0, "snapshot"))
+        self.assertNotIn("ready", text)
 
     def test_prepare_refuses(self):
         for args in ({"after": "/nix/store/other"}, {"mode": "no-snapshot"}):
@@ -121,13 +128,20 @@ class Deploy(unittest.TestCase):
         self.assertEqual(self.run_deploy("roll", "lost-probe")[:3], (0, ["apply", "reboot"], NEW))
 
     def test_a_failure_brings_the_old_system_back(self):
-        for mode, end in (("sick-apply", ["reboot", "untaint"]), ("sick-switch", ["reboot"]), ("sick-boot", ["reboot"])):
+        for mode, end in (("sick-apply", ["reboot", "untaint"]), ("hung", ["reboot", "untaint"]),
+                          ("sick-switch", ["reboot"]), ("sick-boot", ["reboot"])):
             with self.subTest(mode=mode):
                 result, log, current, text = self.run_deploy("roll", mode)
                 self.assertNotEqual(result, 0)
                 self.assertEqual(log[-len(end) - 1:], [f"restore {OLD}", *end])
                 self.assertEqual(current, OLD)
                 self.assertIn("runs its previous system again", text)
+
+    def test_an_unreadable_state_is_reported(self):
+        result, _, current, text = self.run_deploy("roll", "sick-state")
+        self.assertNotEqual(result, 0)
+        self.assertEqual(current, OLD)
+        self.assertIn("Untaint", text)
 
     def test_a_dead_host_is_reported(self):
         result, _, _, text = self.run_deploy("roll", "dead")

@@ -99,6 +99,22 @@ idle() {
   [[ $(on_host <<<'if busy; then echo busy; else echo idle; fi') == idle ]]
 }
 
+# Ends the run without an error if a deploy would disturb someone now.
+stop_if_unwanted() {
+  local host
+  for host in "${list[@]}"; do
+    use_host "$host"
+    idle || {
+      say "$name is in use or did not answer, so nothing was updated. A later run tries again."
+      exit 0
+    }
+  done
+  if (($(date +%s) >= DEADLINE)); then
+    say "The night is over, so nothing was updated. A later run tries again."
+    exit 0
+  fi
+}
+
 pve() {
   curl -sS --fail-with-body --cacert "$here/proxmox-ca.pem" --connect-timeout 10 --max-time 60 \
     -H "@$work/pve" -X "$1" "https://192.168.5.10:8006/api2/json/nodes/$node/$2" "${@:3}"
@@ -152,10 +168,15 @@ checked_plan() {
 }
 
 roll_back() {
-  local old=$1
+  local old=$1 tainted
   echo "::error::The update failed on $name."
   if on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
 set -e
+# After the time limit of the apply, its switch still runs here and holds this
+# lock. The new switch would fail.
+pkill -f bin/switch-to-configuration || true
+mkdir -p /run/nixos
+flock -w 60 /run/nixos/switch-to-configuration.lock true
 nix-env -p /nix/var/nix/profiles/system --set "$1"
 "$1/bin/switch-to-configuration" boot
 RESTORE
@@ -165,11 +186,12 @@ RESTORE
   fi
   # A failed switch taints its resource, and the next apply would deploy the
   # failed system again.
-  if tofu -chdir=tofu show -json |
-    jq -e --arg address "$module.module.deploy.null_resource.nixos-rebuild" \
-      '[.. | objects | select(.address? == $address and .tainted? == true)] != []' >/dev/null &&
+  tainted=$(tofu -chdir=tofu show -json |
+    jq --arg address "$module.module.deploy.null_resource.nixos-rebuild" \
+      'any(.. | objects; .address? == $address and .tainted? == true)') || tainted=unknown
+  if [[ $tainted != false ]] &&
     ! tofu -chdir=tofu untaint "$module.module.deploy.null_resource.nixos-rebuild"; then
-    say "The next OpenTofu apply deploys the failed system to $name again. Untaint its nixos-rebuild first."
+    say "The next OpenTofu apply can deploy the failed system to $name again. Untaint its nixos-rebuild first."
   fi
   exit 1
 }
@@ -202,6 +224,7 @@ case ${1:-} in
         exit 1
       }
     done
+    stop_if_unwanted
     tofu -chdir=tofu init -input=false
     checked_plan "$HOSTS" "$RUNNER_TEMP/all.plan"
     for host in "${list[@]}"; do
@@ -211,18 +234,8 @@ case ${1:-} in
         exit 1
       }
     done
-    # Last, because the steps before it can take many minutes.
-    for host in "${list[@]}"; do
-      use_host "$host"
-      idle || {
-        say "$name is in use or did not answer, so nothing was updated. A later run tries again."
-        exit 0
-      }
-    done
-    if (($(date +%s) >= DEADLINE)); then
-      say "The night is over, so nothing was updated. A later run tries again."
-      exit 0
-    fi
+    # Again, because the steps before it can take many minutes.
+    stop_if_unwanted
     echo "ready=true" >>"$GITHUB_OUTPUT"
     ;;
   roll)

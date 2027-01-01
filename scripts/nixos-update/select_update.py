@@ -61,7 +61,8 @@ def check_pull(pull, commits, files):
             "It comes from a fork")
     require(len(commits) == 1, "It has more than Dependabot's one commit")
     commit = commits[0]
-    require(commit["sha"] == pull["head"]["sha"], "Its head moved during the check")
+    if commit["sha"] != pull["head"]["sha"]:
+        raise NotNow("Dependabot changed the pull request during the check.")
     # Anybody can write Dependabot's address as the author. GitHub signs only
     # the commits that it makes itself, with web-flow as the committer.
     require((commit["author"] or {}).get("login") == BOT and commit["commit"]["verification"]["verified"]

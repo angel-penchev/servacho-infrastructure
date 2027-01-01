@@ -52,7 +52,8 @@ class Pull(unittest.TestCase):
         self.refused(pull=pull | {"head": {"sha": "h", "repo": None}})
         self.refused(pull=pull | {"draft": True})
         self.refused(commits=[commit, commit])
-        self.refused(commits=[commit | {"sha": "other"}])
+        with self.assertRaises(select.NotNow):
+            select.check_pull(**(self.args | {"commits": [commit | {"sha": "other"}]}))
         self.refused(commits=[commit | {"author": None}])
         self.refused(commits=[commit | {"committer": {"login": "mallory"}}])
         self.refused(commits=[commit | {"committer": None}])
@@ -197,6 +198,25 @@ class Merge(unittest.TestCase):
         self.assertEqual(self.merge("publish")[::2], (0, "merged=true\n"))
         self.assertEqual(self.main(), self.git("rev-parse", "HEAD"))
         self.assertEqual(self.git("rev-parse", "HEAD^1", "HEAD^2").split(), [self.base, self.head])
+
+    def test_a_push_whose_answer_gets_lost(self):
+        self.merge()
+        merged = self.git("rev-parse", "HEAD")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.assertEqual(self.merge("publish")[::2], (0, "merged=true\n"))
+        # Somebody pushed on top of it before the check.
+        self.git("checkout", "-q", "-b", "top")
+        self.git("push", "-q", "origin", f"{self.commit('other', '1')}:refs/heads/main")
+        self.git("checkout", "-q", merged)
+        self.assertNotEqual(self.merge("publish")[0], 0)
+
+    def test_a_push_that_github_refuses(self):
+        self.merge()
+        hook = Path(self.tmp.name, "origin", "hooks", "pre-receive")
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.assertNotEqual(self.merge("publish")[0], 0)
+        self.assertEqual(self.main(), self.base)
 
     def test_leaves_a_main_that_moved(self):
         self.git("checkout", "-q", self.base)

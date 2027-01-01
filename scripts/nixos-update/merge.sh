@@ -19,11 +19,21 @@ if [[ ${1:-} == publish ]]; then
     echo "merged=true" >>"$GITHUB_OUTPUT"
     exit 0
   fi
-  if [[ $(git ls-remote origin refs/heads/main | cut -f1) != "$BASE" ]]; then
-    echo "::notice::main moved, so nothing was updated. A later run starts again."
+  # GitHub can accept a push whose answer gets lost. Only a main without this
+  # merge is a reason to end without an error, because the hosts must then get
+  # their deploy, or a person must know.
+  main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+  if [[ $main == "$(git rev-parse HEAD)" ]]; then
+    echo "merged=true" >>"$GITHUB_OUTPUT"
     exit 0
   fi
-  exit 1
+  git fetch --quiet --no-tags origin "$main"
+  if [[ $main == "$BASE" ]] || git merge-base --is-ancestor HEAD "$main"; then
+    echo "::error::The push of the merge failed." >&2
+    exit 1
+  fi
+  echo "::notice::main moved, so nothing was updated. A later run starts again."
+  exit 0
 fi
 
 git fetch --quiet --no-tags origin "$BASE" "$HEAD"

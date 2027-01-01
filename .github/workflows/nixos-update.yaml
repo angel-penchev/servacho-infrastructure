@@ -6,9 +6,10 @@ name: Update the NixOS hosts
 
 on:
   schedule:
-    # GitHub starts these hours late and skips many, so the first step checks
-    # the time in Sofia. The range is the night in winter time and summer time.
-    - cron: "*/20 0-4,22,23 * * *"
+    # GitHub starts these hours late and skips many. With a cron for the night
+    # only, most of them start in the morning. Thus they are due all day, and
+    # the first step checks the time in Sofia.
+    - cron: "*/20 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
