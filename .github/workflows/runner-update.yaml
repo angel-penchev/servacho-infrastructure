@@ -176,11 +176,11 @@ jobs:
         with:
           ref: ${{ needs.publish.outputs.head }}
           persist-credentials: false
-      - uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.13.0
-      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.13.0
+      - uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.14.0
+      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.14.0
         with:
           unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
-      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.13.0
+      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.14.0
         with:
           parallelism: "2"
           vault_token: ${{ secrets.OPENBAO_ROOT_TOKEN }}

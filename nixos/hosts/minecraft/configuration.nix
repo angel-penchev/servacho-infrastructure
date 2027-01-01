@@ -4,7 +4,6 @@
 {
   lib,
   pkgs,
-  gameJdk,
   ...
 }:
 let
@@ -233,7 +232,7 @@ in
 
     serviceConfig = sandbox // {
       ExecStart = lib.escapeShellArgs (
-        [ (lib.getExe' gameJdk "java") ]
+        [ (lib.getExe' pkgs.jdk25_headless "java") ]
         ++ jvmFlags
         ++ [
           "-Dfabric.gameJarPath=${pins.server}"

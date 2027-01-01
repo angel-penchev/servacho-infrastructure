@@ -16,7 +16,7 @@ Players connect to `mc.penchev.dev` with the game version in
 | VM 4032 on Public Servers (VLAN 4, the `Dmz` zone), `192.168.4.32`. It has 4 cores, 6 GiB with no ballooning, and a 64 GiB disk, and is in no organisation's pool | `tofu/minecraft.tf`, with infrastructure-reusables' `nixos-vm` | tofu |
 | The host: the server and its settings, the backup, the firewall, SSH | `nixos/hosts/minecraft/configuration.nix` | tofu, deployed in place |
 | The game, the Fabric loader and the mods, each pinned by hash | `nixos/hosts/minecraft/pins.nix` | a pull request |
-| The JDK | the `minecraftPkgs` input in `nixos/flake.nix` | a pull request |
+| The JDK, from the nixpkgs that the host uses | `nixos/flake.lock` | a pull request |
 | The VM's address, prefix and gateway, their one copy | `nixos/hosts/minecraft/vm.json`, which the host, `tofu/minecraft.tf` and `tofu/unifi/clients.tf` read | a pull request |
 | The reservation of `192.168.4.32` | `unifi_client.minecraft`, `tofu/unifi/clients.tf` | the controller first, then tofu |
 | TCP 25565 on both WANs to the VM | `unifi_port_forward.minecraft`, `tofu/unifi/port_forwards.tf` | the controller first, then tofu |
@@ -318,7 +318,8 @@ To update:
    mods. The comments there name the sources. Take each hash from the source,
    or from `nix store prefetch-file <url>`. For a mod, add
    `--hash-type sha512`.
-2. If the game needs a newer Java, change it in `flake.nix`.
+2. If the game needs a newer Java, change `jdk25_headless` in
+   `configuration.nix`.
 3. Before the merge, make a snapshot and note its id.
 4. Merge. The deploy restarts the server, and players are disconnected
    without a warning.
@@ -327,10 +328,8 @@ To update:
 
 **The JDK gets no updates by itself.** Oracle publishes security updates each
 January, April, July and October, and sometimes one between them. After each,
-change the commit in the `minecraftPkgs` URL in `nixos/flake.nix` to the
-newest one of the nixpkgs branch `nixos-26.11`. Then run
-`nix flake update minecraftPkgs --flake ./nixos`. When that branch gets no
-more updates, use the next release's branch.
+update the host's nixpkgs: `nix flake update nixpkgsNext --flake ./nixos`.
+This also updates each other host that uses that input.
 
 ## Known gaps
 

@@ -21,22 +21,6 @@
         "type": "github"
       }
     },
-    "minecraftPkgs": {
-      "locked": {
-        "lastModified": 1798525466,
-        "narHash": "sha256-AV/dLwfn0HGrHFC0+CuFF8jTvdygZOooMIMN8dcycwc=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "2b3e32f383b898dd2d63f0133062d3f176925674",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "2b3e32f383b898dd2d63f0133062d3f176925674",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1790635395,
@@ -53,6 +37,22 @@
         "type": "github"
       }
     },
+    "nixpkgsNext": {
+      "locked": {
+        "lastModified": 1798627441,
+        "narHash": "sha256-uL+VwtefSFGHFkQv2/jqwzHQB7WsnK2KZAVAA5dggV8=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02a9f7a576edafdffba565cbfd9fabf5996e88f6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "reusables": {
       "inputs": {
         "disko": "disko",
@@ -61,24 +61,24 @@
         ]
       },
       "locked": {
-        "lastModified": 1796494877,
-        "narHash": "sha256-3V4IwcOF5Pvcn51uyjjQAs1BBoqB3ZMR3mEqGP1C/nc=",
+        "lastModified": 1798792645,
+        "narHash": "sha256-1cjs5D28przHgZgisNVUwfb+kDgjXxdXKA8huzPcM/s=",
         "owner": "angel-penchev",
         "repo": "infrastructure-reusables",
-        "rev": "93b32a8e797a107951bf3fa2fc354c28f018eed9",
+        "rev": "b928cef341704073d53d24b3892c782574317ae2",
         "type": "github"
       },
       "original": {
         "owner": "angel-penchev",
-        "ref": "v0.13.0",
+        "ref": "v0.14.0",
         "repo": "infrastructure-reusables",
         "type": "github"
       }
     },
     "root": {
       "inputs": {
-        "minecraftPkgs": "minecraftPkgs",
         "nixpkgs": "nixpkgs",
+        "nixpkgsNext": "nixpkgsNext",
         "reusables": "reusables",
         "runnerPkgs": "runnerPkgs"
       }

@@ -9,7 +9,7 @@
 
 # VM id rule as for the planes: VLAN 4 followed by the zero-padded last octet.
 module "os_tues" {
-  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.13.0"
+  source = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.14.0"
 
   name             = "os-tues"
   node_name        = "Servacho-Gosho"
