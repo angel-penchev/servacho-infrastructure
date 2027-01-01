@@ -2,7 +2,8 @@ name: Check the certificates
 
 # A failed order of a certificate can count as a success on the host
 # (nixos/hosts/vaultwarden/configuration.nix). This looks at the result from
-# outside, each day. Let's Encrypt renews with 15 days or more left.
+# outside, each day. lego renews when about a third of the lifetime is left,
+# which is 14 days or more.
 on:
   schedule:
     - cron: "17 7 * * *"

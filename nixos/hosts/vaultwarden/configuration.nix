@@ -30,7 +30,7 @@ let
   # .backup of the database and a copy of every other file in the data
   # directory, so restic never reads the live database or its WAL.
   backupDir = "/var/backup/vaultwarden";
-  # A copy of the database from before each new version (database.sh).
+  # Copies of the database from before each new version (database.sh).
   copiesDir = "/var/lib/vaultwarden-copies";
   # Where lego keeps the ACME account. A CAA accounturi record can pin this
   # account, so a restore must bring it back, or no certificate is issued.
@@ -152,20 +152,34 @@ in
     Restart = lib.mkForce "no";
   };
 
-  # The module's script ignores an error of sqlite and keeps the older copy.
-  # restic would then store that copy under a new date.
+  # The module's script ignores an error of sqlite. restic would then store the
+  # older copy under a new date, or an empty database. So the older copy goes
+  # aside, and comes back if the new one is not good.
   systemd.services.backup-vaultwarden.serviceConfig = {
-    ExecStartPre = pkgs.writeShellScript "vaultwarden-remove-old-backup" ''
-      [ ! -e ${dataDir}/db.sqlite3 ] || rm -f ${backupDir}/db.sqlite3
-    '';
-    # A new VM has no database yet, and no note of the last version.
-    ExecStartPost = pkgs.writeShellScript "vaultwarden-check-backup" ''
-      if [ ! -e ${dataDir}/db.sqlite3 ]; then
-        [ ! -e ${copiesDir}/last ]
-      else
-        [ -s ${backupDir}/db.sqlite3 ] &&
-          [ "$(sqlite3 ${backupDir}/db.sqlite3 'PRAGMA quick_check')" = ok ]
+    ExecStartPre = pkgs.writeShellScript "vaultwarden-before-backup" ''
+      cd ${backupDir}
+      # With an older copy aside, db.sqlite3 is from a run that did not end.
+      if [ -e db.sqlite3.old ]; then
+        rm -f db.sqlite3
+      elif [ -e db.sqlite3 ]; then
+        mv db.sqlite3 db.sqlite3.old
       fi
+    '';
+    ExecStartPost = pkgs.writeShellScript "vaultwarden-check-backup" ''
+      cd ${backupDir}
+      # A new VM has no database yet.
+      if [ ! -e ${dataDir}/db.sqlite3 ] && [ ! -e db.sqlite3.old ]; then
+        exit 0
+      fi
+      if [ -s ${dataDir}/db.sqlite3 ] && [ -s db.sqlite3 ] &&
+        [ "$(sqlite3 db.sqlite3 'PRAGMA quick_check')" = ok ] &&
+        sqlite3 db.sqlite3 'SELECT count(*) FROM ciphers' >/dev/null; then
+        rm -f db.sqlite3.old
+        exit 0
+      fi
+      echo "The copy of the database is not good." >&2
+      [ ! -e db.sqlite3.old ] || mv -f db.sqlite3.old db.sqlite3
+      exit 1
     '';
   };
 
@@ -182,6 +196,9 @@ in
       backupDir
       acmeAccounts
     ];
+    # A prune that loses power leaves its lock in R2, and each later backup
+    # would fail. This removes only the locks of processes that ended.
+    backupPrepareCommand = "/run/current-system/sw/bin/restic-vaultwarden unlock";
     # Vaultwarden fetches the icons again, and tmp holds only uploads in
     # progress.
     exclude = [
