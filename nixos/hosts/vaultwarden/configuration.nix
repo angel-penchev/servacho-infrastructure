@@ -4,7 +4,12 @@
 # The ingress VM passes 443 through by SNI and 80 by Host, each with a PROXY
 # v2 header. nginx ends TLS here and sends the requests to Vaultwarden on
 # loopback. A nightly restic run copies a consistent backup to Cloudflare R2.
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # The one copy of the VM's address, which tofu/vaultwarden.tf reads too.
   vm = lib.importJSON ./vm.json;
@@ -25,6 +30,8 @@ let
   # .backup of the database and a copy of every other file in the data
   # directory, so restic never reads the live database or its WAL.
   backupDir = "/var/backup/vaultwarden";
+  # A copy of the database from before each new version (database.sh).
+  copiesDir = "/var/lib/vaultwarden-copies";
   # Where lego keeps the ACME account. A CAA accounturi record can pin this
   # account, so a restore must bring it back, or no certificate is issued.
   acmeAccounts = "/var/lib/acme/.lego/accounts";
@@ -68,6 +75,17 @@ in
         exit 1
       fi
     ''}"
+    "${pkgs.runtimeShell} ${./database.sh}"
+  ];
+  systemd.services.vaultwarden.path = [ pkgs.sqlite ];
+  systemd.services.vaultwarden.environment = {
+    DATA_DIR = dataDir;
+    COPIES_DIR = copiesDir;
+    PROGRAM = config.systemd.services.vaultwarden.serviceConfig.ExecStart;
+  };
+  systemd.services.vaultwarden.serviceConfig.StateDirectory = lib.mkForce [
+    (baseNameOf dataDir)
+    (baseNameOf copiesDir)
   ];
 
   services.nginx = {
@@ -122,11 +140,34 @@ in
   };
 
   security.acme.acceptTerms = true;
-  # Exit 10 means that the first order failed and the self-signed
-  # certificate stays. That is the normal result while the name points
-  # elsewhere, and it must not fail a deploy. A failed renewal of a real
-  # certificate exits 11, and still fails the unit.
-  systemd.services."acme-order-renew-${domain}".serviceConfig.SuccessExitStatus = [ 10 ];
+  # Exit 10 means that an order failed and lego has no certificate to renew.
+  # The certificate in use stays, self-signed or real. That is the normal result
+  # on a new VM until its ACME account is restored, and it must not fail a
+  # deploy. .github/workflows/certificates.yaml sees a certificate that gets old.
+  #
+  # A failed renewal exits 11. With the module's restart, the unit would then
+  # never count as failed. The daily timer tries again.
+  systemd.services."acme-order-renew-${domain}".serviceConfig = {
+    SuccessExitStatus = [ 10 ];
+    Restart = lib.mkForce "no";
+  };
+
+  # The module's script ignores an error of sqlite and keeps the older copy.
+  # restic would then store that copy under a new date.
+  systemd.services.backup-vaultwarden.serviceConfig = {
+    ExecStartPre = pkgs.writeShellScript "vaultwarden-remove-old-backup" ''
+      [ ! -e ${dataDir}/db.sqlite3 ] || rm -f ${backupDir}/db.sqlite3
+    '';
+    # A new VM has no database yet, and no note of the last version.
+    ExecStartPost = pkgs.writeShellScript "vaultwarden-check-backup" ''
+      if [ ! -e ${dataDir}/db.sqlite3 ]; then
+        [ ! -e ${copiesDir}/last ]
+      else
+        [ -s ${backupDir}/db.sqlite3 ] &&
+          [ "$(sqlite3 ${backupDir}/db.sqlite3 'PRAGMA quick_check')" = ok ]
+      fi
+    '';
+  };
 
   services.restic.backups.vaultwarden = {
     repository = "s3:https://f31a5f45e3acc00ea97cbb7a2d52368a.eu.r2.cloudflarestorage.com/penchev-vaultwarden-backup";
@@ -148,7 +189,8 @@ in
       "${backupDir}/tmp"
     ];
     timerConfig = {
-      OnCalendar = "03:30";
+      # Before the night's updates (docs/nixos-updates.md).
+      OnCalendar = "20:00";
       RandomizedDelaySec = "30m";
       Persistent = true;
     };

@@ -11,10 +11,7 @@ busy() {
 
 # The students need their homes, a login and a compiler that makes a program.
 healthy() {
-  mountpoint -q /home && timeout 5 bash -c '
-    exec 3<>/dev/tcp/127.0.0.1/22
-    read -r banner <&3
-    [[ $banner == SSH-2.0-* ]]' &&
+  mountpoint -q /home && [[ -n $(ssh-keyscan -T 5 127.0.0.1 2>/dev/null) ]] &&
     (
       dir=$(mktemp -d) && trap 'rm -rf "$dir"' EXIT &&
         echo '#include <curses.h>

@@ -12,11 +12,13 @@ busy() {
 }
 
 # Goes through nginx with the public name, so it also checks the certificate.
-# /alive reads the database. A certificate is valid for 90 days, and a new one
-# comes after 60. The unit that orders it does not fail if a first order fails
-# (configuration.nix), so an old file is the only sign.
+# /alive only connects to the database. database.sh makes sure that Vaultwarden
+# does not start with a database that it does not know. Let's Encrypt renews
+# with 15 days or more left, so 10 days mean that the renewal does not work.
 healthy() {
-  curl -sS --fail --max-time 10 --haproxy-protocol -o /dev/null \
-    --resolve bitwarden.penchev.dev:443:127.0.0.1 https://bitwarden.penchev.dev/alive &&
-    [[ -n $(find /var/lib/acme/bitwarden.penchev.dev/fullchain.pem -mtime -75) ]]
+  local certificate end
+  certificate=$(curl -sS --fail --max-time 10 --haproxy-protocol -o /dev/null -w '%{certs}' \
+    --resolve bitwarden.penchev.dev:443:127.0.0.1 https://bitwarden.penchev.dev/alive) || return 1
+  end=$(sed -n '/^Expire date: */{s///p;q;}' <<<"$certificate")
+  [[ -n $end ]] && (($(date -d "$end" +%s) > $(date +%s) + 10 * 86400))
 }

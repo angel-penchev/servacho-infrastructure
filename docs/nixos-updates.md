@@ -48,7 +48,8 @@ cd nixos && nix flake update nixpkgsNext
    only switches these hosts. It makes a Proxmox snapshot of each host, and
    removes the one of the last update.
 5. The night ends here if it is later than 06:00, if someone plays on the
-   Minecraft server, if its backup runs, or if a student uses os-tues.
+   Minecraft server, if a student uses os-tues, or if a backup or a certificate
+   order runs on a host.
 6. It makes the checked merge the new `main`. If `main` moved, the night ends
    here.
 7. For each host, one after the other, it deploys the system and checks the
@@ -64,7 +65,7 @@ To hold the updates, for example during an event, open an issue with the label
 `nixos-update`. Close it to start them again.
 
 A failure before step 6 changes no host. The run is red, and the next run tries
-again.
+again. One host that is busy or not healthy stops the updates of all hosts.
 
 ## When an update fails
 
@@ -119,9 +120,9 @@ The host must use `nixpkgsNext`. In one pull request:
    the key in the VM's console.
 
 Going back to the previous system keeps the data that the new version changed.
-Do not add a host whose previous version cannot start with that data.
-Vaultwarden is a limit case: a new version can change its database at start
-([vaultwarden.md](vaultwarden.md#updates)).
+Do not add a host whose service changes its data at start in a way that the
+previous version cannot read, unless the host itself gives the previous version
+its data back. Vaultwarden does this ([vaultwarden.md](vaultwarden.md#updates)).
 
 The management planes cannot join yet. The root plane runs the deploy, so it
 cannot restart itself in the middle of a run. OpenBao is also sealed after a

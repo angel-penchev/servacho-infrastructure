@@ -10,7 +10,12 @@
 # Students change it from ~/.config/nvim/lua/: config/options.lua,
 # keymaps.lua and autocmds.lua as in LazyVim's starter, and plugins/*.lua for
 # plugin specs. lazy.nvim clones a plugin that isn't here into their home.
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) vimPlugins;
 
@@ -174,4 +179,6 @@ in
         nvim --headless hello.c -c 'luafile ${./lazyvim-check.lua}'
         touch $out
       '';
+  # A deploy does not reach the host if LazyVim does not start.
+  system.checks = [ config.system.build.lazyvimCheck ];
 }
