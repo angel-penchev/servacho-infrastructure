@@ -52,8 +52,9 @@ cd nixos && nix flake update nixpkgsNext
 6. It makes the checked merge the new `main`. If `main` moved, the night ends
    here.
 7. For each host, one after the other, it waits up to 30 minutes while the host
-   is in use. Then it deploys the system and checks the host. If the kernel or the initrd changed, it restarts the host and checks it
-   again.
+   is in use. Then it deploys the system and checks the host. If the kernel or
+   the initrd changed, it restarts the host and checks it again. This step does
+   not stop at 06:00. If hosts are in use, it can end about two hours later.
 
 A restart of the Minecraft VM takes the game offline for about 25 seconds. A
 restart of the Vaultwarden VM takes as long. The Bitwarden clients keep a copy of
@@ -111,8 +112,8 @@ health check or a restart. Until step 5 below, merge nothing else.
 The host must use `nixpkgsNext`. In one pull request:
 
 1. Add it to `hosts.json`, with its OpenTofu module, address, Proxmox node and
-   VM id. A host that can be busy comes first, because only the time before the
-   merge waits for it.
+   VM id. A host that can be busy comes first, because after the merge the run
+   waits only 30 minutes for it.
 2. Write `scripts/nixos-update/hosts/<name>.sh`. `busy` succeeds when a
    restart would disturb someone. `healthy` succeeds when the service does its
    work, not only when its unit runs.

@@ -347,7 +347,9 @@ restore](#checking-a-restore) proves that it does.
    right number.
 5. Move the current data out of the way:
    `mv /var/lib/vaultwarden /root/vaultwarden-before-restore`.
-6. Copy the restored data in:
+6. Forget the last version, so that the next start keeps a copy of the restored
+   database: `rm -f /var/lib/vaultwarden-copies/last`. Then copy the restored
+   data in:
    `cp -a /root/restore/var/backup/vaultwarden /var/lib/vaultwarden`.
 7. Give it to Vaultwarden. The user's uid is not fixed, so a new VM can have
    another one:
@@ -449,7 +451,8 @@ read their copy of the vault.
    ```bash
    systemctl stop vaultwarden.service &&
      newer=$(mktemp -d /root/newer-database.XXXXXX) &&
-     mv /var/lib/vaultwarden/db.sqlite3* "$newer"/ &&
+     find /var/lib/vaultwarden -maxdepth 1 -name 'db.sqlite3*' -exec mv -t "$newer" {} + &&
+     rm -f /var/lib/vaultwarden-copies/last &&
      install -o vaultwarden -g vaultwarden -m 0600 /var/lib/vaultwarden-copies/<copy>.sqlite3 /var/lib/vaultwarden/db.sqlite3 &&
      systemctl start vaultwarden.service
    ```
@@ -457,13 +460,16 @@ read their copy of the vault.
    Keep the `newer-database` directory. It is the only place with the changes
    after the update.
 
-**"... is gone", "... cannot be read" or "... is not a Vaultwarden database"**:
+**"... is gone", "... is damaged", "... cannot be read", "... is not a
+Vaultwarden database" or "The copy of ... is not good"**:
 
 1. Stop the backups: `systemctl stop backup-vaultwarden.timer restic-backups-vaultwarden.timer`.
 2. Look at the last local copy:
    `sqlite3 /var/backup/vaultwarden/db.sqlite3 'PRAGMA integrity_check; SELECT count(*) FROM ciphers'`.
-   If the result is `ok` and the right number of items, put it in place with the
-   commands above.
+   If there is a `db.sqlite3.old`, a backup stopped in the middle, so look at that
+   file instead. If the result is `ok` and the right number of items, run the
+   commands above with this file in place of the copy. Then start the timers
+   again.
 3. If not, restore the newest snapshot that has the right number
    ([Restoring](#restoring)).
 

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -16,9 +17,11 @@ arg=${!#}
 get() { cat "$STATE/$1"; }
 set_() { echo "$2" >"$STATE/$1"; }
 case $script in
-  *'can_return "$1"'*) if [[ $MODE == one-way ]]; then echo no; fi ;;
   *'nix-env -p'*)
-    if [[ $MODE == hung && $script != *'pkill -f '*'switch-to-configuration switch'*'flock '*'nix-env -p'* ]]; then exit 1; fi
+    if [[ $MODE == hung && $script != *'pkill -f '*'flock '*'nix-env -p'* ]]; then exit 1; fi
+    [[ $script == *'flock '*'can_return "$1"'*'nix-env -p'* ]] || exit 1
+    [[ $MODE != one-way ]] || exit 3
+    [[ $MODE != lost-restore ]] || exit 255
     echo "restore $arg" >>"$STATE/log"; set_ profile "$arg" ;;
   *'systemctl reboot'*)
     echo reboot >>"$STATE/log"
@@ -31,7 +34,7 @@ case $script in
     if [[ $(get booted) == $(get current) || $MODE == same-kernel ]]; then echo same; fi ;;
   *is-system-running*)
     [[ ! -e $STATE/down && $(get current) == "$arg" ]] || exit 1
-    [[ ($MODE != sick-switch && $MODE != sick-state && $MODE != one-way) || $arg != /nix/store/new ]] || exit 1
+    [[ ($MODE != sick-switch && $MODE != sick-state && $MODE != one-way && $MODE != lost-restore) || $arg != /nix/store/new ]] || exit 1
     [[ $MODE != sick-boot || $arg != /nix/store/new || $(get booted) != /nix/store/new ]] ;;
   *'if busy'*) if [[ $MODE == busy || ($MODE == joins-late && -s $STATE/log) ]]; then echo busy; elif [[ $MODE == silent ]]; then exit 255; else echo idle; fi ;;
   *'readlink /run/current-system'*) get current ;;
@@ -144,8 +147,23 @@ class Deploy(unittest.TestCase):
         self.assertEqual((log, current), (["apply"], NEW))
         self.assertIn("the new system stays", text)
 
+    def test_a_lost_connection_restarts_nothing(self):
+        result, log, current, text = self.run_deploy("roll", "lost-restore")
+        self.assertNotEqual(result, 0)
+        self.assertEqual((log, current), (["apply"], NEW))
+        self.assertIn("needs a person", text)
+
     def test_a_late_user_gets_time_but_the_host_gets_the_update(self):
         self.assertEqual(self.run_deploy("roll", "busy")[:3], (0, ["apply", "reboot"], NEW))
+
+    def test_the_rollback_stops_only_the_switch_of_the_apply(self):
+        pattern, = re.findall(r"^pkill -f '(.+)' ", (HERE / "deploy.sh").read_text(), re.MULTILINE)
+        switch = "bin/switch-to-configuration"
+        self.assertRegex(f"/nix/var/nix/profiles/system/{switch} switch", pattern)
+        for other in (f"/nix/var/nix/profiles/system/{switch} boot", f"/run/current-system/{switch} switch",
+                      f"{OLD}/{switch} switch", "bash -s -- /nix/store/old", f"pkill -f {pattern}"):
+            with self.subTest(other=other):
+                self.assertNotRegex(other, pattern)
 
     def test_an_unreadable_state_is_reported(self):
         result, _, current, text = self.run_deploy("roll", "sick-state")

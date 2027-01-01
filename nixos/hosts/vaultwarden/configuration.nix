@@ -158,6 +158,7 @@ in
   systemd.services.backup-vaultwarden.serviceConfig = {
     ExecStartPre = pkgs.writeShellScript "vaultwarden-before-backup" ''
       cd ${backupDir}
+      rm -f db.sqlite3-journal
       # With an older copy aside, db.sqlite3 is from a run that did not end.
       if [ -e db.sqlite3.old ]; then
         rm -f db.sqlite3
@@ -167,8 +168,8 @@ in
     '';
     ExecStartPost = pkgs.writeShellScript "vaultwarden-check-backup" ''
       cd ${backupDir}
-      # A new VM has no database yet.
-      if [ ! -e ${dataDir}/db.sqlite3 ] && [ ! -e db.sqlite3.old ]; then
+      # A new VM has no database yet, and no note of the last version.
+      if [ ! -e ${dataDir}/db.sqlite3 ] && [ ! -e db.sqlite3.old ] && [ ! -e ${copiesDir}/last ]; then
         exit 0
       fi
       if [ -s ${dataDir}/db.sqlite3 ] && [ -s db.sqlite3 ] &&
@@ -178,6 +179,7 @@ in
         exit 0
       fi
       echo "The copy of the database is not good." >&2
+      rm -f db.sqlite3-journal
       [ ! -e db.sqlite3.old ] || mv -f db.sqlite3.old db.sqlite3
       exit 1
     '';
