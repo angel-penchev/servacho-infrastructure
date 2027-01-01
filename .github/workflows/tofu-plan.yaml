@@ -16,13 +16,20 @@ concurrency:
 
 jobs:
   plan:
+    # Dependabot's runs get no secrets. nixos-update.yaml plans its nixpkgs
+    # updates before the merge. A fork can remove this condition. Only GitHub's
+    # approval of outside contributors keeps its code off this runner, which can
+    # read the OpenTofu state. Never approve such a run.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, servacho-management-plane]
     env:
       VAULT_ADDR: http://127.0.0.1:8200
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Unseal OpenBao
         uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.14.0

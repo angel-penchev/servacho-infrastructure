@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           echo "Pinned $CURRENT. GitHub release $LATEST. Available upgrade ${TARGET:-none}." >> "$GITHUB_STEP_SUMMARY"
           failed=0
-          if (( AGE >= 7 )) && [[ -z "$TARGET" ]]; then
+          if (( AGE >= 10 )) && [[ -z "$TARGET" ]]; then
             echo "::error::GitHub has offered a newer runner for $AGE days. No newer Nixpkgs package is available."
             failed=1
           fi

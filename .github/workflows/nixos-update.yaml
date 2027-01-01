@@ -1,0 +1,236 @@
+name: Update the NixOS hosts
+
+# Each week Dependabot proposes a newer nixpkgs revision that is at least
+# three days old. At night this workflow checks that pull request, builds the
+# hosts, merges it and deploys them one by one (docs/nixos-updates.md).
+
+on:
+  schedule:
+    # GitHub starts these hours late and skips many. With a cron for the night
+    # only, most of them start in the morning. Thus they are due all day, and
+    # the first step checks the time in Sofia.
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check, build and plan, but do not merge or deploy
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - ".github/workflows/nixos-update.yaml"
+      - "scripts/nixos-update/**"
+      - "scripts/lib/tenant-plane.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nixos-update-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s scripts/nixos-update
+          shellcheck -x scripts/nixos-update/*.sh scripts/nixos-update/hosts/*.sh
+
+  select:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      ready: ${{ steps.find.outputs.ready }}
+      refused: ${{ steps.find.outputs.refused }}
+      number: ${{ steps.find.outputs.number }}
+      base: ${{ steps.find.outputs.base }}
+      head: ${{ steps.find.outputs.head }}
+      tree: ${{ steps.find.outputs.tree }}
+      deadline: ${{ steps.night.outputs.deadline }}
+      checks: ${{ steps.find.outputs.checks }}
+      hosts: ${{ steps.find.outputs.hosts }}
+    steps:
+      - name: Check the time
+        id: night
+        env:
+          TZ: Europe/Sofia
+        run: |
+          now=$(date +%s)
+          deadline=$(date -d 06:00 +%s)
+          if [[ $GITHUB_EVENT_NAME != schedule ]]; then
+            deadline=$((now + 3 * 3600))
+          elif (( now < $(date -d 01:00 +%s) || now >= deadline )); then
+            echo "::notice::It is not night in Sofia."
+            exit 0
+          fi
+          echo "deadline=$deadline" >> "$GITHUB_OUTPUT"
+      - if: steps.night.outputs.deadline != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: steps.night.outputs.deadline != ''
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ github.token }}
+      - id: find
+        if: steps.night.outputs.deadline != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/nixos-update/select_update.py
+
+  # One machine for each system, because all of them do not fit on one disk.
+  build:
+    needs: select
+    if: needs.select.outputs.ready == 'true'
+    strategy:
+      matrix:
+        check: ${{ fromJSON(needs.select.outputs.checks || '[]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BASE: ${{ needs.select.outputs.base }}
+      HEAD: ${{ needs.select.outputs.head }}
+      TREE: ${{ needs.select.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ github.token }}
+      - run: bash scripts/nixos-update/merge.sh
+      - env:
+          CHECK: ${{ matrix.check }}
+        run: nix build --no-link --print-build-logs "path:$PWD/nixos#checks.x86_64-linux.$CHECK"
+
+  deploy:
+    needs: [select, build]
+    runs-on: [self-hosted, servacho-management-plane]
+    timeout-minutes: 120
+    concurrency:
+      # Why queue: max (tofu-apply.yaml).
+      group: tofu-state
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      VAULT_ADDR: http://127.0.0.1:8200
+      NUMBER: ${{ needs.select.outputs.number }}
+      DEADLINE: ${{ needs.select.outputs.deadline }}
+      BASE: ${{ needs.select.outputs.base }}
+      HEAD: ${{ needs.select.outputs.head }}
+      TREE: ${{ needs.select.outputs.tree }}
+      HOSTS: ${{ needs.select.outputs.hosts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the merge
+        id: fresh
+        run: |
+          set -euo pipefail
+          if [[ $(git rev-parse HEAD) != "$BASE" ]]; then
+            if (( GITHUB_RUN_ATTEMPT > 1 )); then
+              echo "::error::main moved, so this run cannot deploy again. See docs/nixos-updates.md."
+              exit 1
+            fi
+            echo "::notice::main moved. A later run starts again."
+            exit 0
+          fi
+          bash scripts/nixos-update/merge.sh
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - if: steps.fresh.outputs.ok == 'true'
+        uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.14.0
+        with:
+          unseal_keys: ${{ secrets.OPENBAO_UNSEAL_KEY }}
+      - name: Check the hosts and the plan
+        id: prepare
+        if: steps.fresh.outputs.ok == 'true'
+        env:
+          VAULT_TOKEN: ${{ secrets.OPENBAO_ROOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          BAO="$(nix build --no-link --print-out-paths ./nixos#openbao)/bin/bao"
+          export BAO
+          bash scripts/nixos-update/deploy.sh prepare
+      # A person closes the pull request to stop the update.
+      - name: Check that the pull request is still open
+        id: open
+        if: steps.prepare.outputs.ready == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.NUMBER) });
+            if (pull.state === 'open' && !pull.draft && pull.head.sha === process.env.HEAD) core.setOutput('ok', 'true');
+            else core.notice('The pull request changed or is closed. Nothing was updated.');
+      - name: Publish the checked merge
+        id: merge
+        if: steps.open.outputs.ok == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/nixos-update/merge.sh publish
+      # The token's push does not trigger the apply workflow, so nothing else
+      # deploys the merge at the same time.
+      - name: Update the hosts one by one
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          VAULT_TOKEN: ${{ secrets.OPENBAO_ROOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          BAO="$(nix build --no-link --print-out-paths ./nixos#openbao)/bin/bao"
+          export BAO
+          bash scripts/nixos-update/deploy.sh roll
+      - if: always()
+        name: Remove the plans
+        run: rm -f "$RUNNER_TEMP/all.plan" "$RUNNER_TEMP/host.plan"
+
+  # An open issue with this label stops the updates until a person closes it.
+  # Before the merge, a failure changed nothing and the next run tries again.
+  report:
+    needs: [select, build, deploy]
+    # GitHub reports a job that reached its time limit as cancelled.
+    if: >-
+      always() && github.event_name != 'pull_request' && !inputs.dry_run &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          NUMBER: ${{ needs.select.outputs.number }}
+          HEAD: ${{ needs.select.outputs.head }}
+          REFUSED: ${{ needs.select.outputs.refused }}
+        with:
+          script: |
+            const { NUMBER, HEAD, REFUSED } = process.env;
+            // The state of the pull request can lag behind a push, so ask for main itself.
+            const merged = HEAD && ['ahead', 'identical'].includes((await github.rest.repos.compareCommitsWithBasehead({
+              ...context.repo, basehead: `${HEAD}...main`,
+            })).data.status);
+            if (!REFUSED && !merged) return core.notice('Nothing was merged. A later run tries again.');
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({
+              ...context.repo,
+              title: merged ? 'A NixOS update stopped after the merge' : 'A NixOS update needs a person',
+              labels: ['nixos-update'],
+              body: `${merged ? `The update of #${NUMBER} stopped after its merge.` : `The update of #${NUMBER} was refused: ${REFUSED}.`} ` +
+                `[The run](${run}) gives the details.\n\n` +
+                'While this issue is open, no host gets an automatic update. ' +
+                'docs/nixos-updates.md ("When an update fails") gives the next steps.',
+            });
