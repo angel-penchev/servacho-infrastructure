@@ -170,7 +170,12 @@ checked_plan() {
 roll_back() {
   local old=$1 tainted
   echo "::error::The update failed on $name."
-  if on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
+  # A host with the function can_return can have data that its previous system
+  # cannot read. Then the failed system is the better one, until a person looks.
+  # shellcheck disable=SC2016 # The host expands it.
+  if [[ $(on_host "$old" <<<'if declare -F can_return >/dev/null && ! can_return "$1"; then echo no; fi') == no ]]; then
+    say "$name failed. Its previous system cannot read its data now, so the new system stays. It needs a person now."
+  elif on_host "$old" <<'RESTORE' && reboot_host && wait_healthy "$old"; then
 set -e
 # After the time limit of the apply, its switch still runs here and holds this
 # lock. The new switch would fail. The manual steps in docs/nixos-updates.md use
@@ -198,9 +203,15 @@ RESTORE
 }
 
 roll_host() {
-  local host=$1 old plan=$RUNNER_TEMP/host.plan
+  local host=$1 old try plan=$RUNNER_TEMP/host.plan
   use_host "$host"
   old=$(current_system)
+  # Someone can have come after the merge. The host gets the update in the end,
+  # because main already has it.
+  for ((try = 0; try < 30; try++)); do
+    ! idle || break
+    sleep 60
+  done
   checked_plan "[$host]" "$plan"
   # The switch runs over SSH without a time limit of its own.
   timeout -k 2m 30m tofu -chdir=tofu apply -no-color -input=false -parallelism=2 "$plan" || roll_back "$old"

@@ -51,8 +51,8 @@ cd nixos && nix flake update nixpkgsNext
    Minecraft server, or if a backup or a certificate order runs on a host.
 6. It makes the checked merge the new `main`. If `main` moved, the night ends
    here.
-7. For each host, one after the other, it deploys the system and checks the
-   host. If the kernel or the initrd changed, it restarts the host and checks it
+7. For each host, one after the other, it waits up to 30 minutes while the host
+   is in use. Then it deploys the system and checks the host. If the kernel or the initrd changed, it restarts the host and checks it
    again.
 
 A restart of the Minecraft VM takes the game offline for about 25 seconds. A
@@ -72,8 +72,10 @@ After step 6, a failure opens an issue with the label `nixos-update`. The
 updates stop until someone closes it. An issue also opens if step 2 refuses the
 pull request. Then nothing changed.
 
-The host that failed goes back to its previous system and restarts. The hosts
-after it in the list are not touched. `main` already has the new revision, so
+The host that failed goes back to its previous system and restarts. Vaultwarden
+stays on the new system if the previous one cannot read its database
+([vaultwarden.md](vaultwarden.md#updates)). The hosts after it in the list are
+not touched. `main` already has the new revision, so
 **the next apply deploys it to each host that the run did not reach**, without a
 health check or a restart. Until step 5 below, merge nothing else.
 
@@ -100,7 +102,10 @@ health check or a restart. Until step 5 below, merge nothing else.
 
 4. If the revision is bad, revert the merge in a pull request. The plan shows
    each host that changes. Without the revert, each later change to a host's
-   configuration deploys the bad revision to it again.
+   configuration deploys the bad revision to it again. If Vaultwarden already
+   runs the revision, read [vaultwarden.md](vaultwarden.md#updates) first. Its
+   previous version can refuse to start. Then prefer a newer, good revision to a
+   revert.
 5. If the revision is good and the run did not reach the host, make a snapshot,
    start **OpenTofu Apply** on `main`, then restart the host.
 6. Close the issue.
@@ -120,8 +125,13 @@ The host must use `nixpkgsNext`. In one pull request:
 
 Going back to the previous system keeps the data that the new version changed.
 Do not add a host whose service changes its data at start in a way that the
-previous version cannot read, unless the host itself gives the previous version
-its data back. Vaultwarden does this ([vaultwarden.md](vaultwarden.md#updates)).
+previous version cannot read, unless the host makes this safe. Vaultwarden does
+so: the script of the host has a function `can_return`, and its service refuses
+to start with data that it does not know
+([vaultwarden.md](vaultwarden.md#updates)).
+
+A new or reinstalled VM has a new SSH key. Replace its line in `known_hosts`, or
+the updates of all hosts stop.
 
 The management planes cannot join yet. The root plane runs the deploy, so it
 cannot restart itself in the middle of a run. OpenBao is also sealed after a

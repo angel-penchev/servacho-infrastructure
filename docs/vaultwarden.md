@@ -229,12 +229,13 @@ curl -k --resolve bitwarden.penchev.dev:443:<the line address> https://bitwarden
 of waiting for the timer:
 
 1. Run `systemctl start acme-order-renew-bitwarden.penchev.dev.service`.
-2. Examine the certificate from outside. It must have a new issue date. The
-   unit reports success with exit code 10 too, so its status proves nothing.
+2. Examine the certificate from outside. On a new VM it must have a new issue
+   date. On the same VM, the old certificate stays if it is not due. The unit
+   reports success with exit code 10 too, so its status proves nothing.
    `acme-success` proves nothing either, because it stays from an earlier order.
 
    ```bash
-   openssl s_client -connect bitwarden.penchev.dev:443 -servername bitwarden.penchev.dev </dev/null | openssl x509 -noout -issuer -dates
+   openssl s_client -connect bitwarden.penchev.dev:443 -servername bitwarden.penchev.dev </dev/null | openssl x509 -noout -issuer -dates -text | grep -E 'issuer|not(Before|After)|Public-Key'
    ```
 
 A CAA record pins the name to this ACME account:
@@ -341,7 +342,9 @@ restore](#checking-a-restore) proves that it does.
 3. Run `restic-vaultwarden restore <id> --target /root/restore`.
 4. Run
    `sqlite3 /root/restore/var/backup/vaultwarden/db.sqlite3 'PRAGMA integrity_check'`.
-   If it does not print `ok`, stop and try an older snapshot.
+   If it does not print `ok`, stop and try an older snapshot. An empty database
+   is `ok` too, so also make sure that `SELECT count(*) FROM ciphers` gives the
+   right number.
 5. Move the current data out of the way:
    `mv /var/lib/vaultwarden /root/vaultwarden-before-restore`.
 6. Copy the restored data in:
@@ -406,7 +409,8 @@ To replace the VM on purpose:
 5. In the pull request that replaces the VM, remove `prevent_destroy` from
    the guard. Give the snapshot's id in the pull request.
 6. Apply. Then restore that snapshot on the new VM ([Restoring](#restoring)).
-7. Put `prevent_destroy` back in the next pull request.
+7. Put `prevent_destroy` back in the next pull request. Also replace the VM's
+   SSH key in `scripts/nixos-update/known_hosts`.
 
 Never reinstall to rotate a secret ([Rotating a secret](#rotating-a-secret)).
 
@@ -418,39 +422,55 @@ its first start. An older version then still starts, but the clients cannot
 synchronise.
 
 [database.sh](../nixos/hosts/vaultwarden/database.sh) runs before each start of
-Vaultwarden and prevents this:
+Vaultwarden:
 
 - **Before the first start of another version**, it copies the database to
-  `/var/lib/vaultwarden-copies`, under the name of the version that used it, or
-  as `unknown.sqlite3` the first time. It keeps the copies for 30 days.
-- **If an older version comes back within a day** and does not know the database,
-  it gets its own copy. Changes that the clients saved after the update are then
-  only in the copy of the newer version. The log names both.
-- **After more than a day**, Vaultwarden does not start. It also does not start if
-  its database is gone. `journalctl -u vaultwarden` gives the reason.
+  `/var/lib/vaultwarden-copies`. The name has the time and the version that used
+  the database until then. The copies stay for 30 days. The off-site backup does
+  not hold them.
+- **If a newer version changed the database**, it refuses the start of the older
+  one. Nothing changes the database then, so no saved password is lost.
+- **If the database is gone or damaged**, it refuses the start too. Without this,
+  Vaultwarden makes an empty vault.
 
-If Vaultwarden does not start for this reason, choose one:
+NixOS 26.05 does not have this script.
+
+`journalctl -u vaultwarden` gives the reason of a refusal. The clients can still
+read their copy of the vault.
+
+**"A newer version changed ..."** Choose one:
 
 1. **Go forward again.** This loses nothing. Start the newer system in the GRUB
-   menu, or deploy it again.
-2. **Use the older copy.** This loses each change after the update.
+   menu and keep it ([nixos-updates.md, "When an update
+   fails"](nixos-updates.md#when-an-update-fails), step 2), or deploy it again.
+2. **Use the copy from before the update.** This loses each change after it.
+   `ls -l /var/lib/vaultwarden-copies` gives the names.
 
    ```bash
-   systemctl stop vaultwarden.service
-   cd /var/lib/vaultwarden
-   mkdir -m 0700 /root/newer-database && mv db.sqlite3* /root/newer-database/
-   install -o vaultwarden -g vaultwarden -m 0600 /var/lib/vaultwarden-copies/<older version>.sqlite3 db.sqlite3
-   systemctl start vaultwarden.service
+   systemctl stop vaultwarden.service &&
+     newer=$(mktemp -d /root/newer-database.XXXXXX) &&
+     mv /var/lib/vaultwarden/db.sqlite3* "$newer"/ &&
+     install -o vaultwarden -g vaultwarden -m 0600 /var/lib/vaultwarden-copies/<copy>.sqlite3 /var/lib/vaultwarden/db.sqlite3 &&
+     systemctl start vaultwarden.service
    ```
 
-   A restic snapshot from before the update also works
-   ([Restoring](#restoring)). A later one holds the changed database.
+   Keep the `newer-database` directory. It is the only place with the changes
+   after the update.
 
-lego can move the ACME account to a new layout in the same way. lego 4 (NixOS
-26.05) cannot use an account from lego 5: each renewal fails, and the certificate
-ends. After a return to lego 4, restore `/var/lib/acme/.lego/accounts` from a
-restic snapshot from before the update ([Restoring](#restoring), steps 9, 10 and
-12).
+**"... is gone", "... cannot be read" or "... is not a Vaultwarden database"**:
+
+1. Stop the backups: `systemctl stop backup-vaultwarden.timer restic-backups-vaultwarden.timer`.
+2. Look at the last local copy:
+   `sqlite3 /var/backup/vaultwarden/db.sqlite3 'PRAGMA integrity_check; SELECT count(*) FROM ciphers'`.
+   If the result is `ok` and the right number of items, put it in place with the
+   commands above.
+3. If not, restore the newest snapshot that has the right number
+   ([Restoring](#restoring)).
+
+lego can also move the ACME account to a new layout. lego 4 (NixOS 26.05) cannot
+use an account from lego 5: each renewal fails, and the certificate ends. After a
+return to lego 4, restore `/var/lib/acme/.lego/accounts` from a restic snapshot
+from before the update ([Restoring](#restoring), steps 2, 3, 9, 10 and 12).
 
 ## Known gaps
 

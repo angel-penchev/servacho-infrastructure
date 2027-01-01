@@ -1,59 +1,59 @@
 # shellcheck shell=bash
-# Runs before each start of Vaultwarden, as its user.
+# Runs before each start of Vaultwarden, as its user. With "check", it only
+# answers if PROGRAM knows the database (scripts/nixos-update/hosts/vaultwarden.sh).
 #
 # A new version can change the database for good. An older version then still
-# starts, but the clients can no longer synchronise. So before the first start
-# of another version, this keeps a copy of the database under the name of the
-# version that last used it. If an older version comes back, it gets its copy.
+# starts, but the clients can no longer synchronise. So this refuses to start a
+# version that does not know the database. Before the first start of another
+# version, it keeps a copy.
 set -euo pipefail
 : "${DATA_DIR:?}" "${COPIES_DIR:?}" "${PROGRAM:?}"
+export LC_ALL=C
 
 db=$DATA_DIR/db.sqlite3
-version=$(basename "$(dirname "$(dirname "$PROGRAM")")")
-last=
-[[ ! -e $COPIES_DIR/last ]] || last=$(<"$COPIES_DIR/last")
 
 refuse() {
   echo "$* Vaultwarden does not start. See docs/vaultwarden.md, \"Updates\"." >&2
   exit 1
 }
 
-# The names of the migrations that a version has are in its program.
+# The names of the migrations that a version has are in its program, for
+# example 2026-12-08-120000_add_organization_key_id. The database has the part
+# before "_", without the dashes. Upstream also adds migrations with older
+# dates, so the newest one alone proves nothing.
 knows_database() {
-  local newest
-  newest=$(sqlite3 "$1" 'SELECT max(version) FROM __diesel_schema_migrations')
-  [[ $newest =~ ^[0-9]{14}$ ]] || refuse "$1 is not a Vaultwarden database."
-  grep -qaF "${newest:0:4}-${newest:4:2}-${newest:6:2}-${newest:8}" "$PROGRAM"
+  local known applied migration
+  known=$(grep -aoE '[0-9][0-9-]{7,}_' "$PROGRAM" | tr -d '_-')
+  applied=$(sqlite3 -readonly "$db" 'SELECT version FROM __diesel_schema_migrations') ||
+    refuse "$db cannot be read."
+  [[ -n $applied ]] || refuse "$db is not a Vaultwarden database."
+  for migration in $applied; do
+    [[ "$known"$'\n' == *"$migration"$'\n'* ]] || return 1
+  done
 }
+
+if [[ ${1:-} == check ]]; then
+  knows_database
+  exit
+fi
 
 if [[ ! -s $db ]]; then
   # Without this, Vaultwarden makes an empty vault that looks healthy.
-  [[ -z $last ]] || refuse "$db is gone."
-  echo "$version" >"$COPIES_DIR/last"
+  [[ -z $(find "$COPIES_DIR" -mindepth 1 -print -quit) ]] || refuse "$db is gone."
   exit 0
 fi
+knows_database || refuse "A newer version changed $db, and $PROGRAM cannot use it."
 
+version=$(basename "$(dirname "$(dirname "$PROGRAM")")")
+last=
+[[ ! -e $COPIES_DIR/last ]] || last=$(<"$COPIES_DIR/last")
 if [[ $last != "$version" ]]; then
-  copy=$COPIES_DIR/${last:-unknown}.sqlite3
-  rm -f "$copy.new"
+  copy=$COPIES_DIR/$(date -u +%Y%m%dT%H%M%S%N).${last:-unknown}.sqlite3
   sqlite3 "$db" ".timeout 10000" ".backup '$copy.new'"
   [[ -s $copy.new && $(sqlite3 "$copy.new" 'PRAGMA quick_check') == ok ]] || refuse "The copy of $db is not good."
   mv "$copy.new" "$copy"
-  echo "Kept the database of ${last:-an unknown version} in $copy."
+  echo "Kept a copy of the database in $copy."
+  echo "$version" >"$COPIES_DIR/last.new"
+  mv "$COPIES_DIR/last.new" "$COPIES_DIR/last"
 fi
-
-if ! knows_database "$db"; then
-  own=$COPIES_DIR/$version.sqlite3
-  [[ $last != "$version" && -s $own ]] || refuse "A newer version changed $db, and $version has no copy."
-  # An older copy can miss many changes, so a person must decide.
-  [[ -n $(find "$own" -mmin -1440) ]] || refuse "A newer version changed $db, and the copy of $version is older than a day."
-  knows_database "$own" || refuse "$own is from a newer version too."
-  cp "$own" "$db.new"
-  # The copy above holds all changes, so the log of the old file can go.
-  rm -f "$db-wal" "$db-shm"
-  mv "$db.new" "$db"
-  echo "$version is back with its own database. Changes since the update are only in $copy."
-fi
-
-echo "$version" >"$COPIES_DIR/last"
-find "$COPIES_DIR" -name '*.sqlite3' -mtime +30 -delete
+find "$COPIES_DIR" -name '*.sqlite3*' -mtime +30 -delete
