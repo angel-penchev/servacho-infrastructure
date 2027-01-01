@@ -24,7 +24,7 @@ refuse() {
 knows_database() {
   local known applied migration
   known=$(grep -aoE '[0-9][0-9-]{7,}_' "$PROGRAM" | tr -d '_-')
-  applied=$(sqlite3 -readonly "$db" 'SELECT version FROM __diesel_schema_migrations') ||
+  applied=$(sqlite3 -readonly "$db" '.timeout 10000' 'SELECT version FROM __diesel_schema_migrations') ||
     refuse "$db cannot be read."
   [[ -n $applied ]] || refuse "$db is not a Vaultwarden database."
   for migration in $applied; do
@@ -32,8 +32,13 @@ knows_database() {
   done
 }
 
+is_good() {
+  [[ -s $1 && $(sqlite3 "${@:2}" "$1" '.timeout 10000' 'PRAGMA quick_check') == ok ]] &&
+    sqlite3 "${@:2}" "$1" '.timeout 10000' 'SELECT count(*) FROM ciphers' >/dev/null
+}
+
 if [[ ${1:-} == check ]]; then
-  knows_database
+  is_good "$db" -readonly && knows_database
   exit
 fi
 
@@ -42,6 +47,7 @@ if [[ ! -s $db ]]; then
   [[ -z $(find "$COPIES_DIR" -mindepth 1 -print -quit) ]] || refuse "$db is gone."
   exit 0
 fi
+is_good "$db" -readonly || refuse "$db is damaged."
 knows_database || refuse "A newer version changed $db, and $PROGRAM cannot use it."
 
 version=$(basename "$(dirname "$(dirname "$PROGRAM")")")
@@ -50,7 +56,7 @@ last=
 if [[ $last != "$version" ]]; then
   copy=$COPIES_DIR/$(date -u +%Y%m%dT%H%M%S%N).${last:-unknown}.sqlite3
   sqlite3 "$db" ".timeout 10000" ".backup '$copy.new'"
-  [[ -s $copy.new && $(sqlite3 "$copy.new" 'PRAGMA quick_check') == ok ]] || refuse "The copy of $db is not good."
+  is_good "$copy.new" || refuse "The copy of $db is not good."
   mv "$copy.new" "$copy"
   echo "Kept a copy of the database in $copy."
   echo "$version" >"$COPIES_DIR/last.new"

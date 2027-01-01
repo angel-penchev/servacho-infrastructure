@@ -46,6 +46,7 @@ class Database(unittest.TestCase):
         if result == 0:
             self.sql("CREATE TABLE IF NOT EXISTS __diesel_schema_migrations (version TEXT PRIMARY KEY)")
             self.sql("CREATE TABLE IF NOT EXISTS items (name TEXT)")
+            self.sql("CREATE TABLE IF NOT EXISTS ciphers (uuid TEXT)")
             for name in MIGRATIONS[version]:
                 name = name.split("_")[0].replace("-", "")
                 self.sql(f"INSERT OR IGNORE INTO __diesel_schema_migrations VALUES ('{name}')")
@@ -117,6 +118,16 @@ class Database(unittest.TestCase):
             for version in ("1", "2"):
                 with self.subTest(content=content and content[:5], version=version):
                     self.assertNotEqual(self.guard(version), 0)
+        self.db.write_bytes(good)
+        self.sql("DROP TABLE ciphers")
+        self.assertNotEqual(self.guard("1"), 0)
+        self.assertNotEqual(self.guard("1", "check"), 0)
+        self.db.write_bytes(good)
+        page, = self.sql("SELECT rootpage FROM sqlite_schema WHERE name = 'ciphers'")[0]
+        size, = self.sql("PRAGMA page_size")[0]
+        self.db.write_bytes(good[:(page - 1) * size] + b"\x55" * size + good[page * size:])
+        self.assertNotEqual(self.guard("1"), 0)
+        self.assertNotEqual(self.guard("1", "check"), 0)
         self.db.write_bytes(good)
         self.assertEqual(self.guard("2"), 0)
 
