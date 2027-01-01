@@ -1,11 +1,12 @@
 # shellcheck shell=bash
 # Sourced on the host by deploy.sh, which calls the two functions.
 
-# Waits while a student's terminal had input or output in the last 30 minutes. A
-# session that someone forgot does not stop the updates.
+# Waits while a student's terminal had input in the last 30 minutes. Output does
+# not count, because a program that someone forgot in tmux writes all the time. A
+# session without a terminal, such as an editor over SSH, is not seen.
 busy() {
   local recent
-  recent=$(find /dev/pts -mindepth 1 -type c ! -user root -mmin -30) || return 0
+  recent=$(find /dev/pts -mindepth 1 -type c ! -user root -amin -30) || return 0
   [[ -n $recent ]]
 }
 
@@ -15,6 +16,6 @@ healthy() {
     (
       dir=$(mktemp -d) && trap 'rm -rf "$dir"' EXIT &&
         echo '#include <curses.h>
-int main(void) { return 0; }' | timeout 60 gcc -x c - -o "$dir/a" -lcurses && "$dir/a"
+int main(void) { return curses_version() == 0; }' | timeout 60 gcc -x c - -o "$dir/a" -lcurses && "$dir/a"
     )
 }
