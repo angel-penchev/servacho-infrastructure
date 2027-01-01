@@ -19,4 +19,5 @@ plane.
 
 - `tofu/`: the OpenTofu the root plane applies; see [tofu/README.md](tofu/README.md).
 - `nixos/`: the root plane's and the organisations' planes' NixOS hosts; see [nixos/README.md](nixos/README.md).
-- `docs/`: runbooks, among them [tenant-management-planes.md](docs/tenant-management-planes.md).
+- `docs/`: runbooks, among them [tenant-management-planes.md](docs/tenant-management-planes.md)
+  and [nixos-updates.md](docs/nixos-updates.md), the automatic security updates of the hosts.

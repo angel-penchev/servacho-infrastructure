@@ -1,0 +1,8 @@
+[
+  {
+    "name": "minecraft",
+    "module": "module.minecraft",
+    "address": "192.168.4.32",
+    "vm_id": 4032
+  }
+]

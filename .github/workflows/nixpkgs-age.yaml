@@ -1,0 +1,23 @@
+name: Check the age of NixOS
+
+# The updates can stop without an error: Dependabot pauses, an issue stays
+# open, or a release loses its support. This check depends on none of them.
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  age:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A new release comes out a month before the support of the last one ends.
+      - uses: angel-penchev/infrastructure-reusables/actions/check-nixpkgs@v0.14.0
+        with:
+          min_support_days: "30"
