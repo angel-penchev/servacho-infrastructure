@@ -10,7 +10,7 @@
     # The NixOS modules and installer shared with the organisations'
     # infrastructure repositories.
     reusables = {
-      url = "github:angel-penchev/infrastructure-reusables/v0.13.0";
+      url = "github:angel-penchev/infrastructure-reusables/v0.14.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
