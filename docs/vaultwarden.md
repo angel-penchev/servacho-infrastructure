@@ -315,7 +315,8 @@ restore the vault. It changes nothing on the VM.
    The counts must match the vault.
 6. Make sure that `rsa_key.pem` is in `$dir/var/backup/vaultwarden/`.
 7. Make sure that `$dir/var/lib/acme/.lego/accounts/` holds an
-   `account.json` and a key.
+   `account.json` and a key. `account.json` must name the account of the CAA
+   record ([The certificate](#the-certificate)).
 8. Delete the copy and the OpenBao token: `rm -rf "$dir" ~/.vault-token`.
 
 On the VM, `restic-vaultwarden` runs the same commands with the VM's own
@@ -347,9 +348,16 @@ restore](#checking-a-restore) proves that it does.
    Vaultwarden does not start while it exists ([Secrets](#secrets)). A
    `config.json` from the droplet can turn sign-ups or the admin page on.
    Put a setting that you need in `configuration.nix` instead.
-9. Copy the ACME account back:
-   `cp -a /root/restore/var/lib/acme/.lego/accounts/. /var/lib/acme/.lego/accounts/`.
+9. Replace the ACME account. A new VM has registered another one, which the
+   CAA record refuses:
+
+   ```bash
+   rm -r /var/lib/acme/.lego/accounts
+   cp -a /root/restore/var/lib/acme/.lego/accounts /var/lib/acme/.lego/accounts
+   ```
+
 10. Set the account's owner again: `systemctl restart acme-setup.service`.
+    Step 12 changes an account from an older lego to the new layout.
 11. Start Vaultwarden and the backups:
     `systemctl start vaultwarden.service backup-vaultwarden.timer restic-backups-vaultwarden.timer`.
 12. If the name points at this VM, get a certificate with the restored
@@ -396,6 +404,22 @@ To replace the VM on purpose:
 7. Put `prevent_destroy` back in the next pull request.
 
 Never reinstall to rotate a secret ([Rotating a secret](#rotating-a-secret)).
+
+## Updates
+
+The host gets its updates at night, without a person
+([nixos-updates.md](nixos-updates.md)). Vaultwarden changes its database when a
+new version starts for the first time. There is no way to change it back.
+
+The workflow makes a Proxmox snapshot before each update. If the update fails,
+the host goes back to the previous system, and the changed database stays. The
+health check then shows if the previous version works with it. If it does not,
+go back to the snapshot ([nixos-updates.md, "When an update
+fails"](nixos-updates.md#when-an-update-fails)), or restore the last restic
+snapshot ([Restoring](#restoring)). Both lose what the clients saved after that
+snapshot.
+
+lego also moves the ACME account to a new layout when a new major version starts.
 
 ## Known gaps
 

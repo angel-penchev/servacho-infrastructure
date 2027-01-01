@@ -152,7 +152,7 @@
 
         # The owner's password vault, Vaultwarden for bitwarden.penchev.dev,
         # installed and deployed by tofu/vaultwarden.tf (docs/vaultwarden.md).
-        vaultwarden = lib.nixosSystem {
+        vaultwarden = nixpkgsNext.lib.nixosSystem {
           inherit system;
           modules = [
             reusables.nixosModules.base

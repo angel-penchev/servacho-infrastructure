@@ -55,7 +55,9 @@ cd nixos && nix flake update nixpkgsNext
    host. If the kernel or the initrd changed, it restarts the host and checks it
    again.
 
-A restart of the Minecraft VM takes the game offline for about 25 seconds.
+A restart of the Minecraft VM takes the game offline for about 25 seconds. A
+restart of the Vaultwarden VM takes as long. The Bitwarden clients keep a copy of
+the vault, so they can still read it.
 
 A failure before step 6 changes no host. The run is red, and the next run tries
 again.
@@ -112,9 +114,10 @@ The host must use `nixpkgsNext`. In one pull request:
 3. Add the host's public SSH key to `known_hosts` in the same directory. Check
    the key in the VM's console.
 
-Do not add a host whose service changes its data at start in a way that the
-previous version cannot read. Going back to the previous system keeps the
-changed data.
+Going back to the previous system keeps the data that the new version changed.
+Do not add a host whose previous version cannot start with that data.
+Vaultwarden is a limit case: a new version can change its database at start
+([vaultwarden.md](vaultwarden.md#updates)).
 
 The management planes cannot join yet. The root plane runs the deploy, so it
 cannot restart itself in the middle of a run. OpenBao is also sealed after a
