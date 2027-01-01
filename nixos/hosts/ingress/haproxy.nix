@@ -283,6 +283,9 @@ in
 
   # Reload, not restart, so that the old workers keep their connections.
   systemd.services.haproxy.reloadIfChanged = true;
+  # The unit names only /etc/haproxy.cfg, so a new tenant alone does not change
+  # it. With reloadIfChanged, this trigger causes a reload too.
+  systemd.services.haproxy.restartTriggers = [ config.environment.etc."haproxy.cfg".source ];
 
   # A journal of its own, so that a flood rotates out none of the system's.
   # A reload keeps the old stdout: a change to LogNamespace needs a restart.

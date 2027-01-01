@@ -94,7 +94,9 @@ owner's password vault, `vaultwarden` on
   tenant added, changed or removed or for a nixpkgs bump, cuts every
   tenant's connections still open 30 minutes later, all at once, and their
   WebSocket clients reconnect together. Avoid deploying the VM during an
-  event.
+  event. The nightly update deploys it too, and can restart it
+  ([nixos-updates.md](nixos-updates.md#what-a-night-does)). Hold the updates
+  before an event.
 
 ## Adding a tenant
 
