@@ -57,7 +57,11 @@ cd nixos && nix flake update nixpkgsNext
 
 A restart of the Minecraft VM takes the game offline for about 25 seconds. A
 restart of the Vaultwarden VM takes as long. The Bitwarden clients keep a copy of
-the vault, so they can still read it.
+the vault, so they can still read it. A restart of the ingress VM takes every
+tenant's site offline for as long ([ingress.md](ingress.md)).
+
+To hold the updates, for example during an event, open an issue with the label
+`nixos-update`. Close it to start them again.
 
 A failure before step 6 changes no host. The run is red, and the next run tries
 again.

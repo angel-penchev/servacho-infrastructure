@@ -12,5 +12,12 @@
     "address": "192.168.4.21",
     "node": "Servacho-Gosho",
     "vm_id": 4021
+  },
+  {
+    "name": "ingress",
+    "module": "module.ingress",
+    "address": "192.168.4.16",
+    "node": "Servacho-Gosho",
+    "vm_id": 4016
   }
 ]

@@ -141,7 +141,7 @@
 
         # The VM that routes 80 and 443 to the tenants by name, installed and
         # deployed by tofu/ingress.tf (docs/ingress.md).
-        ingress = lib.nixosSystem {
+        ingress = nixpkgsNext.lib.nixosSystem {
           inherit system;
           modules = [
             reusables.nixosModules.base
