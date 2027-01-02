@@ -130,7 +130,7 @@
 
         # The operating systems class's machine, installed and deployed by
         # tofu/os_tues.tf (docs/os-tues.md).
-        os-tues = lib.nixosSystem {
+        os-tues = nixpkgsNext.lib.nixosSystem {
           inherit system;
           modules = [
             reusables.nixosModules.base

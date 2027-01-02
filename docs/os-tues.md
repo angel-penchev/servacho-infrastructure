@@ -274,6 +274,24 @@ set with that in mind:
   connections in quick succession. A guessing bot reaches that; a class
   mistyping passwords doesn't. The home networks are exempt.
 
+## Updates
+
+The host gets its updates at night, without a person
+([nixos-updates.md](nixos-updates.md)). An update can restart the VM, which ends
+each login and each program that a student left behind. The workflow waits while
+a terminal had input in the last 30 minutes. It does not see a session without a
+terminal, for example VS Code with its terminal closed.
+
+A program that a student compiled uses the glibc of that day. An update can
+bring another one, and the weekly `nix-gc` removes the old one with the old
+system. Then the program does not start, and the shell says `cannot execute:
+required file not found`. The student must compile it again with `make -B`,
+because `make` alone sees nothing to do. This can occur about every three weeks.
+
+With gcc 16 and the new glibc, `strchr`, `strstr` and similar functions return a
+`const char *` for a `const` string. Old exercises with `-Werror` can need
+`-std=gnu17`.
+
 ## Known gaps
 
 - **`.31` is inside Public Servers' DHCP range** (`.6`–`.254`). Either

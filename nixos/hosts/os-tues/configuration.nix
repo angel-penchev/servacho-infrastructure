@@ -189,6 +189,12 @@ in
       };
     };
   };
+  # A student's "kill -9 -1" also ends their user manager. Without this, that unit
+  # stays failed, the host counts as not healthy, and no host gets updates.
+  systemd.services."user@" = {
+    overrideStrategy = "asDropin";
+    unitConfig.CollectMode = "inactive-or-failed";
+  };
   zramSwap.enable = true;
 
   # sshd is open to every source, because the class logs in from the
